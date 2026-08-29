@@ -105,6 +105,26 @@
 | `TGID` | tg 机器人 chat id，留空则不发通知 | `123456789` | ❌ |
 | `TGTOKEN` | tg 机器人 token，留空则不发通知 | `123:ABC...` | ❌ |
 
+> `TGID` 与 `TGTOKEN` 必须同时设置，缺一个就不会推送。
+
+## 测试 TG 通知
+
+部署前可在本地验证通知能否真实送达：
+
+```bash
+cp .dev.vars.example .dev.vars   # 已在 .gitignore 中，不会被提交
+# 编辑 .dev.vars 填入 TGTOKEN
+
+npm run tg:chatid   # 查询 chat id（需先给 bot 发过一句话）
+# 把查到的 id 填进 .dev.vars 的 TGID
+
+npm run tg:test     # 发送一条模拟到期提醒
+```
+
+用的是生产环境同一个 `sendtgMessage` 与 `src/cron.js` 的消息模板，收到的样式即真实通知样式。
+
+脚本会自动识别 `HTTPS_PROXY` 等代理变量（Node 24+），国内环境无需额外配置。
+
 ## 前端开发
 
 前端代码模块化在 `frontend/src/` 目录下：

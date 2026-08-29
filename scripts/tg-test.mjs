@@ -10,9 +10,30 @@
 // 走的是 src/utils.js 里生产环境同一个 sendtgMessage，以及 src/cron.js 同样的消息模板。
 
 import { readFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { sendtgMessage } from '../src/utils.js';
 
 const VARS_FILE = '.dev.vars';
+
+// Node 自带的 fetch 默认不走 HTTPS_PROXY，国内直连 Telegram 会超时。
+// 检测到代理变量但未启用代理支持时，带 --use-env-proxy 重新执行一次自己。
+function reexecWithProxy() {
+    if (process.env.NODE_USE_ENV_PROXY === '1' || process.env.__TG_TEST_REEXEC === '1') return;
+    const hasProxy = ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy', 'ALL_PROXY', 'all_proxy']
+        .some(k => process.env[k]);
+    if (!hasProxy) return;
+    const major = Number(process.versions.node.split('.')[0]);
+    if (major < 24) return; // --use-env-proxy 需要 Node 24+
+
+    console.log('检测到代理设置，启用 Node 代理支持后重新运行…\n');
+    const result = spawnSync(
+        process.execPath,
+        ['--use-env-proxy', new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), ...process.argv.slice(2)],
+        { stdio: 'inherit', env: { ...process.env, __TG_TEST_REEXEC: '1', NODE_USE_ENV_PROXY: '1' } }
+    );
+    process.exit(result.status ?? 1);
+}
+reexecWithProxy();
 
 function loadVars() {
     if (!existsSync(VARS_FILE)) return {};
@@ -56,8 +77,10 @@ try {
     // 区分"连不上"和"token 错"，否则会把网络问题误报成 token 问题
     const code = e.cause?.code || e.cause?.message || e.message;
     console.error(`✗ 连不上 api.telegram.org (${code})`);
-    console.error('  本机网络需要能直连 Telegram（国内通常要代理）。');
-    console.error('  也可以直接在 CF Worker 后台配好 TGID/TGTOKEN，用 Cron 触发器测试，Worker 侧出网不受限。');
+    console.error('  本机需要能直连 Telegram（国内通常要代理）。');
+    console.error('  已设置代理却还是超时，试试手动指定:');
+    console.error('    HTTPS_PROXY=http://127.0.0.1:你的端口 node --use-env-proxy scripts/tg-test.mjs');
+    console.error('  也可以跳过本机测试：把 TGID/TGTOKEN 配到 CF Worker 后台，Worker 侧出网不受限。');
     process.exit(1);
 }
 
