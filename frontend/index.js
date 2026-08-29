@@ -1,5 +1,5 @@
-import { HTML_CSS } from './style';
-import { HTML_JS } from './script';
+import { HTML_CSS } from './style.js';
+import { HTML_JS } from './script.js';
 
 // 导出背景样式函数
 export function generateBgStyle(bgimgURL) {
@@ -30,16 +30,6 @@ export function generateFooter(githubURL, blogURL, blogName) {
             </p>
         </div>
     `;
-}
-
-function generatePublicHeader(siteName) {
-    return `
-    <div class="header">
-        <h1 id="siteTitle"><i class="fas fa-clock"></i> ${siteName}</h1>
-        <div class="action-buttons">
-            <button id="loginBtn" class="action-btn login-btn"><i class="fas fa-sign-in-alt"></i> 登录</button>
-        </div>
-    </div>`;
 }
 
 function generateAdminHeader(siteName) {
@@ -124,14 +114,12 @@ function generateFormModal() {
     </div>`;
 }
 
-export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL, githubURL, blogURL, blogName, isAdmin = false, initialDomains = null) {
+export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL, githubURL, blogURL, blogName) {
     const bgimgStyle = generateBgStyle(bgimgURL);
     const footerHTML = generateFooter(githubURL, blogURL, blogName);
-    const headerHTML = isAdmin ? generateAdminHeader(siteName) : generatePublicHeader(siteName);
-    const formModal = isAdmin ? generateFormModal() : '';
-    // 公开页面：将服务端脱敏后的域名数据嵌入 HTML（避免前端调用 API 暴露敏感数据）
-    const initialDomainsJSON = initialDomains ? JSON.stringify(initialDomains) : 'null';
-    
+    const headerHTML = generateAdminHeader(siteName);
+    const formModal = generateFormModal();
+
     return `
 <!DOCTYPE html>
 <html lang="zh-CN">
@@ -147,13 +135,6 @@ export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL, githubURL, blogURL, 
     </style>
 </head>
 <body>
-    <script>
-        // 注入前端运行模式
-        const IS_ADMIN = ${isAdmin};
-        // 公开页面：服务端已脱敏的域名数据，前端直接使用，不调用 API
-        const INITIAL_DOMAINS = ${initialDomainsJSON};
-    </script>
-
     ${headerHTML}
 
     ${formModal}

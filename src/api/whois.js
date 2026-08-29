@@ -1,6 +1,6 @@
 // src/api/whois.js
 
-import { isPrimaryDomain } from '../utils';
+import { isPrimaryDomain } from '../utils.js';
 
 // ====== 主源：ip.sb WHOIS 服务 ======
 
@@ -10,7 +10,7 @@ async function fetchWhoisData(domain) {
     const timeout = setTimeout(() => controller.abort(), 8000);
 
     try {
-        const response = await fetch(whoisUrl, { 
+        const response = await fetch(whoisUrl, {
             signal: controller.signal,
             headers: { 'User-Agent': 'Mozilla/5.0 (WHOIS API Service)' }
         });
@@ -19,7 +19,7 @@ async function fetchWhoisData(domain) {
     } catch (error) {
         if (error.name === 'AbortError') throw new Error("WHOIS查询超时");
         throw error;
-    } finally { 
+    } finally {
         clearTimeout(timeout);
     }
 }
@@ -33,7 +33,7 @@ function extractWhoisData(html) {
     const registrarMatch = html.match(/Registrar:\s*([^\s,，]+)/i)?.[1]?.trim() || null;
     const registrarUrlMatch = html.match(/Registrar URL:\s*([^\n]+)/i)?.[1]?.trim() || null;
     const nameServers = html.match(/Name Server:\s*([^\n]+)/gi) || [];
-    const formattedNameServers = [...new Set(nameServers.map(ns => 
+    const formattedNameServers = [...new Set(nameServers.map(ns =>
       ns.replace(/Name Server:\s*/i, '').trim().toLowerCase()
     ))];
 
@@ -163,42 +163,42 @@ export async function onRequest(context, domain) {
     if (request.method !== 'GET') {
         return new Response('Method Not Allowed', { status: 405 });
     }
-    
+
     if (!domain) {
-        return new Response(JSON.stringify({ error: '路径格式应为 /api/whois/<域名>' }), { 
+        return new Response(JSON.stringify({ error: '路径格式应为 /api/whois/<域名>' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' }
         });
     }
-    
+
     // 仅允许查询一级域名
     if (!isPrimaryDomain(domain)) {
-        return new Response(JSON.stringify({ error: '仅支持查询一级域名。' }), { 
+        return new Response(JSON.stringify({ error: '仅支持查询一级域名。' }), {
             status: 400,
             headers: { 'Content-Type': 'application/json' }
         });
     }
-    
+
     try {
         const whoisData = await fetchDomainFromAPI(env, domain);
- 
+
         if (whoisData) {
             return new Response(JSON.stringify({ success: true, data: whoisData }), {
-                headers: { 
+                headers: {
                     'Content-Type': 'application/json',
-                    'Cache-Control': 'public, max-age=86400' 
+                    'Cache-Control': 'public, max-age=86400'
                 }
             });
         } else {
-            return new Response(JSON.stringify({ error: '无法查询到该域名的 WHOIS 信息或信息不完整。' }), { 
+            return new Response(JSON.stringify({ error: '无法查询到该域名的 WHOIS 信息或信息不完整。' }), {
                 status: 404,
                 headers: { 'Content-Type': 'application/json' }
             });
         }
-    
+
     } catch (error) {
         console.error('WHOIS API 错误:', error);
-        return new Response(JSON.stringify({ error: 'WHOIS 查询服务出错。', details: error.message }), { 
+        return new Response(JSON.stringify({ error: 'WHOIS 查询服务出错。', details: error.message }), {
             status: 502,
             headers: { 'Content-Type': 'application/json' }
         });

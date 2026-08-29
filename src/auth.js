@@ -1,18 +1,22 @@
 // src/auth.js
 
-import { getConfig } from './utils';
+import { getConfig } from './utils.js';
 
 // 认证逻辑
 export async function authenticate(request, env) {
     const config = getConfig(env);
-    const cookie = request.headers.get('Cookie');
+    const cookie = request.headers.get('Cookie') || '';
+    const match = cookie.match(/(?:^|;)\s*auth=([^;]*)/);
     let authToken = null;
-    if (cookie) {
-        const match = cookie.match(/auth=([^;]+)/);
-        if (match) authToken = match[1];
+    if (match) {
+        try {
+            authToken = decodeURIComponent(match[1]);
+        } catch {
+            authToken = null;
+        }
     }
     const isAuthenticated = authToken === config.password;
-    if (isAuthenticated) return null; 
+    if (isAuthenticated) return null;
 
     return Response.redirect(new URL('/login', request.url), 302);
 }
@@ -25,7 +29,6 @@ export async function handleLogin(request, env, redirectPath = '/') {
         return new Response(html, { headers: { 'Content-Type': 'text/html' } });
     } else if (request.method === 'POST') {
         let password;
-        const contentType = request.headers.get('content-type') || '';
         try {
             const formData = await request.formData();
             password = formData.get('password');
@@ -34,7 +37,7 @@ export async function handleLogin(request, env, redirectPath = '/') {
                 expires.setDate(expires.getDate() + 7);
                 const headers = new Headers();
                 headers.set('Location', redirectPath);
-                headers.set('Set-Cookie', `auth=${password}; Expires=${expires.toUTCString()}; HttpOnly; Path=/; Secure; SameSite=Lax`);
+                headers.set('Set-Cookie', `auth=${encodeURIComponent(password)}; Expires=${expires.toUTCString()}; HttpOnly; Path=/; Secure; SameSite=Lax`);
                 return new Response(null, { status: 302, headers: headers });
             } else {
                 const html = generateLoginPage(true, config.siteName, config.siteIcon, config.bgimgURL, config.githubURL, config.blogURL, config.blogName);

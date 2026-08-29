@@ -1,22 +1,5 @@
 // 02-api.js — 数据操作函数
 
-// 异步获取全局配置
-async function fetchConfig() {
-    try {
-        const response = await fetch(CONFIG_API);
-        if (response.ok) {
-            const config = await response.json();
-            globalConfig = {
-                ...globalConfig,
-                ...config,
-                daysThreshold: config.days || globalConfig.daysThreshold
-            };
-        }
-    } catch (error) {
-        console.error('获取配置信息失败:', error);
-    }
-}
-
 // 导出数据: GET /api/domains
 async function exportData() {
     try {
@@ -184,16 +167,7 @@ function resetFiltersAndRender() {
     applyFiltersAndSearch();
 }
 
-// 公开页面使用服务端注入的 INITIAL_DOMAINS（已脱敏），不调用 API
 async function fetchDomains() {
-    // 公开页面：使用服务端注入的脱敏数据
-    if (typeof INITIAL_DOMAINS !== 'undefined' && INITIAL_DOMAINS !== null) {
-        allDomains = sortDomains(INITIAL_DOMAINS.map(d => ({ ...d })));
-        resetFiltersAndRender();
-        return;
-    }
-
-    // 管理页面：通过 API 获取原始数据
     try {
         const response = await fetch(DOMAINS_API);
         if (!response.ok) throw new Error('获取域名失败');
@@ -203,9 +177,7 @@ async function fetchDomains() {
         resetFiltersAndRender();
     } catch (error) {
         console.error('获取域名失败:', error);
-        if (IS_ADMIN) {
-            showError('无法加载域名数据, 请检查API连接或登录状态');
-        }
+        showError('无法加载域名数据, 请检查API连接或登录状态');
     }
 }
 

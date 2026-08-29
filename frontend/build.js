@@ -1,8 +1,11 @@
 // frontend/build.js — 将 src/ 模块构建为 script.js
 // 用法: node frontend/build.js
 
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const SRC_DIR = path.join(__dirname, 'src');
 const OUTPUT = path.join(__dirname, 'script.js');

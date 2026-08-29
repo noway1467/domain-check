@@ -25,24 +25,6 @@ function isPrimaryDomain(domain) {
     return getDomainLevel(domain) === '一级域名';
 }
 
-// 公开模式：用 ***** 隐藏域名前缀，只保留 TLD
-function maskDomain(domain) {
-    const parts = domain.split('.');
-    if (parts.length < 2) return domain;
-    // parts = ['sub', 'example', 'com'] → masked = ['*****', '*****'], tld = 'com'
-    // parts = ['example', 'com'] → masked = ['*****'], tld = 'com'
-    // parts = ['example', 'com', 'ua'] → masked = ['*****', '*****'], tld = 'ua'
-    const tld = parts.pop();
-    const masked = parts.map(() => '*****');
-    return [...masked, tld].join('.');
-}
-
-// 公开模式：隐藏注册账号
-function maskAccount(account) {
-    if (!account) return '';
-    return '***********';
-}
-
 // 自动计算域名到期日期
 function calculateExpirationDate() {
     const registrationDateEl = document.getElementById('registrationDate');
