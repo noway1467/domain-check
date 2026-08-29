@@ -12,3 +12,6 @@ let currentSearchTerm = ''; // 搜索框默认为空
 let currentStatusFilter = ''; // 概览信息卡默认为空
 let globalConfig = { daysThreshold: 30 }; // 默认30天内为将到期
 let lastOperatedDomain = null; // 存储最近操作的域名，用于临时置顶
+const VIEW_STORAGE_KEY = 'domainViewMode';
+// 视图模式：card=信息卡，compact=极简列表（只看域名/状态/剩余/到期）
+let currentViewMode = 'card';

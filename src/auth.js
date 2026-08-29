@@ -37,14 +37,14 @@ export async function handleLogin(request, env, redirectPath = '/') {
         // 锁定期内打开页面也如实告知，而不是让人白填一遍
         const lock = await checkLoginLock(env, ip, config);
         return lock.locked
-            ? page({ lockedFor: formatRemaining(lock.remainingSeconds), status: 429 })
+            ? page({ lockedSeconds: lock.remainingSeconds, status: 429 })
             : page({});
     }
 
     if (request.method === 'POST') {
         const lock = await checkLoginLock(env, ip, config);
         if (lock.locked) {
-            return page({ lockedFor: formatRemaining(lock.remainingSeconds), status: 429 });
+            return page({ lockedSeconds: lock.remainingSeconds, status: 429 });
         }
 
         let password;
@@ -65,10 +65,10 @@ export async function handleLogin(request, env, redirectPath = '/') {
             return new Response(null, { status: 302, headers });
         }
 
-        const result = await recordLoginFailure(env, ip, config);
+        const result = await recordLoginFailure(env, ip, config, password);
         console.warn(`登录失败 IP=${ip} 第 ${result.attempts} 次${result.locked ? '，已锁定' : ''}`);
         return result.locked
-            ? page({ lockedFor: formatRemaining(result.remainingSeconds), status: 429 })
+            ? page({ lockedSeconds: result.remainingSeconds, status: 429 })
             : page({ showError: true, remainingAttempts: result.remainingAttempts, status: 401 });
     }
 
@@ -78,10 +78,11 @@ export async function handleLogin(request, env, redirectPath = '/') {
 // 生成登录页面HTML
 export function generateLoginPage({
     showError = false, siteName, siteIcon, bgimgURL,
-    lockedFor = null, remainingAttempts = null,
+    lockedSeconds = 0, remainingAttempts = null,
 } = {}) {
   const currentYear = new Date().getFullYear();
-  const isLocked = Boolean(lockedFor);
+  const isLocked = lockedSeconds > 0;
+  const lockedFor = isLocked ? formatRemaining(lockedSeconds) : '';
   const errorText = remainingAttempts !== null && remainingAttempts > 0
       ? `密码错误，还可尝试 ${remainingAttempts} 次`
       : '密码错误，请重试';
@@ -246,13 +247,56 @@ export function generateLoginPage({
           <div id="errorMessage" class="error">${errorText}</div>
           ${isLocked ? `<div class="locked">
             <i class="fas fa-lock"></i> 失败次数过多，已暂时锁定<br>
-            请在 <b>${lockedFor}</b> 后重试
+            请在 <b id="lockCountdown">${lockedFor}</b> 后重试
           </div>` : ''}
         </form>
         <div class="footer">
           <p><span>Copyright © ${currentYear} Yutian81</span></p>
         </div>
       </div>
+      ${isLocked ? `<script>
+      // 锁定期内在前端拦住提交，倒计时结束前不再向 Worker 发请求。
+      // 注意：这只是省掉本人的无效请求，挡不住攻击者（他们不跑这段 JS）。
+      // 真正把请求挡在 Worker 之外要靠 Cloudflare WAF 速率限制规则，见 README。
+      (function () {
+        var remaining = ${lockedSeconds};
+        var form = document.getElementById('loginForm');
+        var input = document.getElementById('password');
+        var btn = form.querySelector('button[type="submit"]');
+        var label = document.getElementById('lockCountdown');
+
+        form.addEventListener('submit', function (e) {
+          if (remaining > 0) e.preventDefault();
+        });
+
+        function fmt(s) {
+          if (s >= 3600) {
+            var h = Math.floor(s / 3600), m = Math.ceil((s % 3600) / 60);
+            return m > 0 ? h + ' 小时 ' + m + ' 分钟' : h + ' 小时';
+          }
+          if (s >= 60) {
+            var mm = Math.floor(s / 60), ss = s % 60;
+            return mm + ' 分 ' + (ss < 10 ? '0' : '') + ss + ' 秒';
+          }
+          return s + ' 秒';
+        }
+
+        var timer = setInterval(function () {
+          remaining -= 1;
+          if (remaining <= 0) {
+            clearInterval(timer);
+            label.textContent = '现在';
+            input.disabled = false;
+            btn.disabled = false;
+            input.focus();
+            var box = label.closest('.locked');
+            if (box) box.innerHTML = '<i class="fas fa-unlock"></i> 锁定已解除，可以重新登录';
+            return;
+          }
+          label.textContent = fmt(remaining);
+        }, 1000);
+      })();
+      </script>` : ''}
     </body>
     </html>
   `;

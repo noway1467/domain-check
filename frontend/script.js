@@ -13,6 +13,9 @@ let currentSearchTerm = ''; // 搜索框默认为空
 let currentStatusFilter = ''; // 概览信息卡默认为空
 let globalConfig = { daysThreshold: 30 }; // 默认30天内为将到期
 let lastOperatedDomain = null; // 存储最近操作的域名，用于临时置顶
+const VIEW_STORAGE_KEY = 'domainViewMode';
+// 视图模式：card=信息卡，compact=极简列表（只看域名/状态/剩余/到期）
+let currentViewMode = 'card';
 
 // 01-utils.js — 工具函数
 
@@ -606,18 +609,77 @@ function createDomainCard(info) {
         </div>\`;
 }
 
+// 极简视图的一行：只保留域名、状态、剩余、到期
+function createCompactRow(info) {
+    const { statusText, statusColor, daysRemaining } = getDomainStatus(info.expirationDate);
+    let remainingText = 'N/A';
+    if (info.expirationDate) {
+        remainingText = daysRemaining > 0 ? \`\${daysRemaining} 天\` : '已到期';
+    }
+
+    return \`
+        <div class="compact-row" style="--status-color: \${statusColor};">
+            <span class="compact-domain" data-domain="\${info.domain}" title="点击复制域名">\${info.domain}</span>
+            <span class="compact-status"><span class="status-dot"></span>\${statusText}</span>
+            <span class="compact-remain">\${remainingText}</span>
+            <span class="compact-date">\${info.expirationDate || 'N/A'}</span>
+        </div>\`;
+}
+
+function renderCompactList(domains) {
+    return \`
+        <div class="compact-list">
+            <div class="compact-row compact-head">
+                <span>域名</span>
+                <span>状态</span>
+                <span>剩余</span>
+                <span>到期日期</span>
+            </div>
+            \${domains.map(createCompactRow).join('')}
+        </div>\`;
+}
+
+// 切换视图并记住选择
+function setViewMode(mode) {
+    currentViewMode = mode === 'compact' ? 'compact' : 'card';
+    try {
+        localStorage.setItem(VIEW_STORAGE_KEY, currentViewMode);
+    } catch (e) {
+        // 隐私模式下 localStorage 可能不可用，忽略即可
+    }
+    document.querySelectorAll('#viewToggle .view-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === currentViewMode);
+    });
+    renderDomainCards();
+}
+
+function initViewMode() {
+    let saved = null;
+    try {
+        saved = localStorage.getItem(VIEW_STORAGE_KEY);
+    } catch (e) { /* 忽略 */ }
+    currentViewMode = saved === 'compact' ? 'compact' : 'card';
+    document.querySelectorAll('#viewToggle .view-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === currentViewMode);
+    });
+}
+
 function renderDomainCards() {
     const listEl = document.getElementById('domainList');
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
     const domainsToRender = currentFilteredDomains.slice(start, start + ITEMS_PER_PAGE);
 
+    listEl.classList.toggle('compact-mode', currentViewMode === 'compact');
+
     if (domainsToRender.length === 0) {
-        listEl.innerHTML = '<p style="text-align: center; font-size: 1rem; color: #555;">没有符合条件的域名记录</p>';
+        listEl.innerHTML = '<p class="empty-hint">没有符合条件的域名记录</p>';
+    } else if (currentViewMode === 'compact') {
+        listEl.innerHTML = renderCompactList(domainsToRender);
     } else {
         listEl.innerHTML = domainsToRender.map(createDomainCard).join('');
     }
 
-    listEl.querySelectorAll('.card-domain').forEach(el => {
+    listEl.querySelectorAll('.card-domain, .compact-domain').forEach(el => {
         el.addEventListener('click', e => {
             navigator.clipboard.writeText(e.target.dataset.domain);
             showAlert(\`已复制域名: \${e.target.dataset.domain}\`);
@@ -1148,7 +1210,19 @@ function handleTabClick(e) {
 // 06-init.js — 事件监听和初始化
 
 window.addEventListener('load', async () => {
+    // 先读回上次选的视图，避免首屏用默认视图渲染一次再跳变
+    initViewMode();
+
     await fetchDomains();
+
+    // 视图切换（信息卡 / 极简列表）
+    const viewToggle = document.getElementById('viewToggle');
+    if (viewToggle) {
+        viewToggle.addEventListener('click', (e) => {
+            const btn = e.target.closest('.view-btn');
+            if (btn) setViewMode(btn.dataset.view);
+        });
+    }
 
     // 绑定管理按钮事件
     document.getElementById('addDomainBtn').addEventListener('click', () => openDomainForm());

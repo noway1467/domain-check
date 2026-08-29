@@ -1,6 +1,6 @@
 // src/cron.js
 
-import { getConfig, sendtgMessage } from './utils.js';
+import { getConfig, sendtgMessage, escapeHTML } from './utils.js';
 import { getDomainsFromKV } from './api/domains.js';
 
 // 封装获取域名列表的函数
@@ -39,14 +39,14 @@ export async function checkDomainsScheduled(env) {
         
         // 只对即将到期 (1 < 剩余天数 <= maxDaysForAlert) 的域名发送通知
         if (daysRemaining > 0 && daysRemaining <= maxDaysForAlert) {
+            // 消息里不带注册账号等隐私信息：TG 消息会留在聊天记录、可能被转发或出现在通知栏预览
             const message = `
 <b>🚨 域名到期提醒 🚨</b>
 ====================
-🌐 域名: <code>${domainInfo.domain}</code>
+🌐 域名: <code>${escapeHTML(domainInfo.domain)}</code>
 ♻️ 将在 <b>${daysRemaining}天</b> 后过期！
-📅 过期日期: ${domainInfo.expirationDate}
-🔗 注册商: <a href="${domainInfo.systemURL}">${domainInfo.system}</a>
-👤 注册账号: <code>${domainInfo.registerAccount || 'N/A'}</code>
+📅 过期日期: ${escapeHTML(domainInfo.expirationDate)}
+🔗 注册商: ${escapeHTML(domainInfo.system || '未填写')}
 --------------------------`;
 
             await sendtgMessage(message, config.tgid, config.tgtoken);

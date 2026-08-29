@@ -1,7 +1,19 @@
 // 06-init.js — 事件监听和初始化
 
 window.addEventListener('load', async () => {
+    // 先读回上次选的视图，避免首屏用默认视图渲染一次再跳变
+    initViewMode();
+
     await fetchDomains();
+
+    // 视图切换（信息卡 / 极简列表）
+    const viewToggle = document.getElementById('viewToggle');
+    if (viewToggle) {
+        viewToggle.addEventListener('click', (e) => {
+            const btn = e.target.closest('.view-btn');
+            if (btn) setViewMode(btn.dataset.view);
+        });
+    }
 
     // 绑定管理按钮事件
     document.getElementById('addDomainBtn').addEventListener('click', () => openDomainForm());

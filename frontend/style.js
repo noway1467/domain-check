@@ -481,6 +481,129 @@ export const HTML_CSS = `
     min-height: 18px;
 }
 
+/* 视图切换按钮 */
+.controls-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.view-toggle {
+    display: inline-flex;
+    background-color: rgba(255, 255, 255, 0.55);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.view-btn {
+    border: none;
+    background: transparent;
+    color: #6b7684;
+    padding: 8px 11px;
+    cursor: pointer;
+    font-size: 0.85rem;
+    line-height: 1;
+    transition: background-color 0.2s, color 0.2s;
+}
+.view-btn:hover {
+    background-color: rgba(24, 109, 179, 0.08);
+    color: var(--primary);
+}
+.view-btn.active {
+    background-color: var(--primary);
+    color: #fff;
+}
+
+/* 极简列表视图 */
+#domainList.compact-mode {
+    display: block;
+}
+.compact-list {
+    background-color: rgba(255, 255, 255, 0.72);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    overflow: hidden;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+}
+.compact-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 92px 84px 112px;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 16px;
+    border-bottom: 1px solid rgba(17, 32, 55, 0.07);
+    font-size: 0.88rem;
+}
+.compact-row:last-child {
+    border-bottom: none;
+}
+.compact-row:not(.compact-head):hover {
+    background-color: rgba(24, 109, 179, 0.045);
+}
+.compact-head {
+    background-color: rgba(17, 32, 55, 0.04);
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #6b7684;
+    letter-spacing: 0.03em;
+}
+.compact-domain {
+    font-weight: 600;
+    color: var(--text-dark);
+    cursor: pointer;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.compact-domain:hover {
+    color: var(--primary);
+}
+.compact-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 0.8rem;
+    color: var(--status-color);
+    white-space: nowrap;
+}
+.compact-remain {
+    font-weight: 600;
+    color: var(--status-color);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.compact-date {
+    color: #5b6675;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+.empty-hint {
+    text-align: center;
+    font-size: 1rem;
+    color: #555;
+    grid-column: 1 / -1;
+}
+
+@media (max-width: 768px) {
+    .controls-right {
+        width: 100%;
+    }
+    .controls-right .search-container {
+        flex: 1;
+    }
+    /* 窄屏隐藏到期日期列，剩余天数已足够判断 */
+    .compact-row {
+        grid-template-columns: minmax(0, 1fr) 74px 66px;
+        gap: 8px;
+        padding: 10px 12px;
+        font-size: 0.82rem;
+    }
+    .compact-date {
+        display: none;
+    }
+}
+
 /* 分组标签选择器 */
 .groups-field {
     margin: 5px 0 15px 0;

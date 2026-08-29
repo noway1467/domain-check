@@ -25,6 +25,15 @@ export function getConfig(env) {
     };
 }
 
+// 转义 HTML 特殊字符
+// TG 用 parse_mode: HTML，域名或注册商里带 < & 会让整条消息 400 失败
+export function escapeHTML(str) {
+    return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
 // 格式化日期为北京时间 YYYY-MM-DD
 export function formatDateToBeijing(dateStr) {
     const date = new Date(dateStr);

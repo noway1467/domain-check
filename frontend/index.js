@@ -168,9 +168,19 @@ export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL) {
             <button class="tab-btn" data-group="二级域名">二级域名</button>
             <button class="tab-btn" data-group="未分组">未分组</button>
         </div>
-        <div class="search-container">
-            <i class="fas fa-search"></i>
-            <input type="text" id="searchBox" placeholder="支持全文模糊搜索">
+        <div class="controls-right">
+            <div class="search-container">
+                <i class="fas fa-search"></i>
+                <input type="text" id="searchBox" placeholder="支持全文模糊搜索">
+            </div>
+            <div id="viewToggle" class="view-toggle" role="group" aria-label="切换视图">
+                <button class="view-btn active" data-view="card" title="信息卡视图" aria-label="信息卡视图">
+                    <i class="fas fa-th-large"></i>
+                </button>
+                <button class="view-btn" data-view="compact" title="极简列表视图" aria-label="极简列表视图">
+                    <i class="fas fa-list"></i>
+                </button>
+            </div>
         </div>
     </div>
 

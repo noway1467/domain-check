@@ -13,7 +13,8 @@
 - ✅ **批量操作**：复选框多选、全选、批量删除
 - 🔍 **WHOIS 自动查询**：一级域名自动获取注册和到期信息（主源 ip.sb + 备用 RDAP）
 - 📊 **可视化仪表盘**：域名状态概览、进度条、分组展示
-- 🔐 **密码保护**：Cookie 鉴权，7 天有效期，退出登录后清除 Cookie
+- 📋 **双视图切换**：信息卡视图，或只看域名/状态/剩余/到期的极简列表，选择自动记住
+- 🔐 **密码保护**：Cookie 鉴权，7 天有效期，登录失败阶梯限流
 - 💾 **KV 存储**：每个域名独立 key 存储，无并发竞态
 - 💾 **数据备份**：支持数据的导出和导入
 - 📱 **Telegram 通知**：定时检查并推送即将到期提醒
@@ -105,17 +106,66 @@
 | `TGID` | tg 机器人 chat id，留空则不发通知 | `123456789` | ❌ |
 | `TGTOKEN` | tg 机器人 token，留空则不发通知 | `123:ABC...` | ❌ |
 | `MAX_LOGIN_ATTEMPTS` | 密码错误几次后锁定该 IP | `5` | ❌ |
-| `LOCKOUT_MINUTES` | 锁定时长（分钟） | `60` | ❌ |
+| `LOCKOUT_MINUTES` | 锁定时长上限（分钟），阶梯锁定的最后一级 | `60` | ❌ |
 
 > `TGID` 与 `TGTOKEN` 必须同时设置，缺一个就不会推送。
 
 ## 登录保护
 
-同一 IP 连续输错密码达到 `MAX_LOGIN_ATTEMPTS`（默认 5 次）后锁定 `LOCKOUT_MINUTES`（默认 60 分钟），
-锁定期内即使密码正确也不放行，登录框与按钮置灰并显示剩余时间。成功登录立即清零计数。
+### Worker 内置限流
+
+同一 IP 连续输错密码达到 `MAX_LOGIN_ATTEMPTS`（默认 5 次）后锁定，锁定期内即使密码正确也不放行，
+登录框与按钮置灰并显示倒计时，倒计时结束前前端不再发请求。成功登录立即清零计数。
+
+为了不误伤本人，做了几处让步：
+
+- **阶梯锁定**：首次只锁 1 分钟，再犯 5 分钟、15 分钟，最后才到 `LOCKOUT_MINUTES`（默认 60 分钟）。手滑输错不必等一小时
+- **同一个错密码重复提交只计 1 次**：刷新重发表单、密码管理器自动填错都不会连累计数（只存密码摘要的前 8 字节，不存明文）
+- **滑动窗口**：15 分钟内没有新失败，计数重新开始
+- **阶梯记忆 6 小时后衰减**：很久没再犯的 IP 下次仍从最短锁定开始
+- **KV 未绑定或读取故障时放行**：限流依赖 KV，宁可放行也不把自己锁在门外
 
 失败记录以 `login_fail:<IP>` 存在 KV 中，由 TTL 自动清理。IP 取自 Cloudflare 注入的
-`CF-Connecting-IP`，客户端无法伪造。KV 未绑定或读取故障时选择放行，避免把自己锁在门外。
+`CF-Connecting-IP`，客户端无法伪造。
+
+> 已知限制：KV 是最终一致的，高并发下实际放过的次数可能略多于阈值；免费版 KV 每天 1000 次写入，
+> 被大规模爆破时写入配额可能先耗尽。要严格计数需改用 Durable Objects。
+
+### Cloudflare 速率限制规则（推荐叠加）
+
+Worker 内置限流的请求**仍然会打到 Worker**，消耗请求配额。要把请求挡在 Worker 之外，
+在 Cloudflare 控制台加一条速率限制规则。
+
+进入 **你的域名 → Security → WAF → Rate limiting rules → Create rule**：
+
+| 字段 | 值 |
+|------|-----|
+| Rule name | `login-brute-force` |
+| If incoming requests match | 用 **Edit expression** 填下方表达式 |
+| Rate limiting characteristics | `IP` |
+| Period | `1 minute` |
+| Requests per period | `10` |
+| Action | `Block` |
+| Duration | `1 hour` |
+
+表达式：
+
+```
+(http.request.uri.path eq "/login" and http.request.method eq "POST")
+```
+
+只限制 POST，GET 打开登录页不受影响。10 次/分钟对真人足够宽松，穷举则会在第一分钟内被拦下。
+
+免费版可用速率限制规则，但只支持 `Period` 为 10 秒或 1 分钟、且规则数有限；
+如果控制台里找不到上面的字段，说明当前套餐的规则已用满。
+
+更严格的替代方案（自己 IP 固定时）——把管理后台整体限制到白名单 IP：
+
+```
+(http.host eq "你的域名" and not ip.src in {1.2.3.4 5.6.7.8})
+```
+
+配 **Block** 动作放进 WAF custom rules，这样连登录页都打不开，比任何限流都彻底。
 
 ## 测试 TG 通知
 
