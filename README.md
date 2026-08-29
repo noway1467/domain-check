@@ -143,10 +143,10 @@ Worker 内置限流的请求**仍然会打到 Worker**，消耗请求配额。�
 | Rule name | `login-brute-force` |
 | If incoming requests match | 用 **Edit expression** 填下方表达式 |
 | Rate limiting characteristics | `IP` |
-| Period | `1 minute` |
-| Requests per period | `10` |
+| Period | `10 seconds`（免费版通常只有这一档） |
+| Requests per period | `5` |
 | Action | `Block` |
-| Duration | `1 hour` |
+| Duration | `1 minute`（先从短的开始） |
 
 表达式：
 
@@ -154,10 +154,15 @@ Worker 内置限流的请求**仍然会打到 Worker**，消耗请求配额。�
 (http.request.uri.path eq "/login" and http.request.method eq "POST")
 ```
 
-只限制 POST，GET 打开登录页不受影响。10 次/分钟对真人足够宽松，穷举则会在第一分钟内被拦下。
+只限制 POST，GET 打开登录页不受影响。真人 10 秒内只发 1 个 POST，双击最多 2 个，填 5 余量充足。
 
-免费版可用速率限制规则，但只支持 `Period` 为 10 秒或 1 分钟、且规则数有限；
-如果控制台里找不到上面的字段，说明当前套餐的规则已用满。
+几点值得留意：
+
+- **Duration 别一上来就设 1 小时**。边缘 Block 没有「密码正确就放行」的例外，也没有倒计时页面，
+  自己触发了就是干等。先用 1 分钟观察几天
+- **10 秒窗口挡不住慢速穷举**：每 10 秒发 4 个永远不触发规则。这种情况靠 Worker 的阶梯锁定兜底，
+  两层互补而非重复
+- 免费版规则数有限，控制台里找不到上面的字段说明规则已用满
 
 更严格的替代方案（自己 IP 固定时）——把管理后台整体限制到白名单 IP：
 

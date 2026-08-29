@@ -35,12 +35,16 @@ function generateAdminHeader(siteName) {
         <h1 id="siteTitle"><i class="fas fa-clock"></i> ${siteName}</h1>
         <div class="action-buttons">
             <button id="addDomainBtn" class="action-btn add-btn"><i class="fas fa-plus"></i> 添加</button>
-            <button id="selectAllBtn" class="action-btn select-btn"><i class="fas fa-check-square"></i> 全选</button>
-            <button id="batchDeleteBtn" class="action-btn del-btn"><i class="fas fa-trash"></i> 删除</button>
-            <button id="exportDataBtn" class="action-btn export-btn"><i class="fas fa-download"></i> 导出</button>
-            <button id="importDataBtn" class="action-btn import-btn"><i class="fas fa-upload"></i> 导入</button>
+            <div class="btn-group">
+                <button id="selectAllBtn" class="action-btn ghost-btn select-btn"><i class="fas fa-check-square"></i> 全选</button>
+                <button id="batchDeleteBtn" class="action-btn ghost-btn del-btn"><i class="fas fa-trash"></i> 删除</button>
+            </div>
+            <div class="btn-group">
+                <button id="exportDataBtn" class="action-btn ghost-btn export-btn"><i class="fas fa-download"></i> 导出</button>
+                <button id="importDataBtn" class="action-btn ghost-btn import-btn"><i class="fas fa-upload"></i> 导入</button>
+            </div>
             <input type="file" id="importFileInput" accept=".json" style="display: none;">
-            <button id="logoutBtn" class="action-btn logout-btn"><i class="fas fa-sign-out-alt"></i> 退出</button>
+            <button id="logoutBtn" class="action-btn icon-only logout-btn" title="退出登录" aria-label="退出登录"><i class="fas fa-sign-out-alt"></i></button>
         </div>
     </div>`;
 }
@@ -172,6 +176,15 @@ export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL) {
             <div class="search-container">
                 <i class="fas fa-search"></i>
                 <input type="text" id="searchBox" placeholder="支持全文模糊搜索">
+            </div>
+            <div class="sort-container">
+                <i class="fas fa-sort-amount-down"></i>
+                <select id="sortSelect" aria-label="排序方式">
+                    <option value="status">默认（状态优先）</option>
+                    <option value="expiry-asc">到期时间 · 最近在前</option>
+                    <option value="expiry-desc">到期时间 · 最远在前</option>
+                    <option value="domain-asc">域名 A→Z</option>
+                </select>
             </div>
             <div id="viewToggle" class="view-toggle" role="group" aria-label="切换视图">
                 <button class="view-btn active" data-view="card" title="信息卡视图" aria-label="信息卡视图">

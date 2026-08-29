@@ -129,34 +129,78 @@ async function batchDeleteDomains(domains) {
         showError('批量删除失败: ' + error.message);
     }
 }
-// 域名排序逻辑
+// 取到期时间的毫秒数，用于排序。缺失或格式错误返回 null
+function expiryTime(domain) {
+    if (!domain.expirationDate) return null;
+    const t = Date.parse(domain.expirationDate);
+    return Number.isNaN(t) ? null : t;
+}
+
+// 按状态分档：已到期 → 将到期 → 正常 → 信息缺失
+function statusPriority(domain) {
+    const { statusText } = getDomainStatus(domain.expirationDate);
+    if (statusText === '已到期') return 1;
+    if (statusText === '将到期') return 2;
+    if (statusText === '正常') return 3;
+    return 4;
+}
+
+// 按到期时间比较。没有到期日的一律排到最后，不受升降序影响，
+// 否则降序时一堆"信息缺失"会顶在最前面挡住真正要看的域名
+function compareByExpiry(a, b, desc) {
+    const ta = expiryTime(a);
+    const tb = expiryTime(b);
+    if (ta === null && tb === null) return a.domain.localeCompare(b.domain);
+    if (ta === null) return 1;
+    if (tb === null) return -1;
+    if (ta !== tb) return desc ? tb - ta : ta - tb;
+    return a.domain.localeCompare(b.domain);
+}
+
+// 域名排序逻辑。返回新数组，不改动传入的数组
 function sortDomains(domains) {
-    return domains.sort((a, b) => {
+    const sorted = [...domains];
+    sorted.sort((a, b) => {
+        // 刚操作过的域名临时置顶，方便确认改动结果
         if (lastOperatedDomain) {
             if (a.domain === lastOperatedDomain) return -1;
             if (b.domain === lastOperatedDomain) return 1;
         }
-        const statusA = getDomainStatus(a.expirationDate).statusText;
-        const statusB = getDomainStatus(b.expirationDate).statusText;
-        const getStatusPriority = (status) => {
-            if (status === '已到期') return 1;
-            if (status === '将到期') return 2;
-            if (status === '正常') return 3;
-            return 4;
-        };
-        const priorityA = getStatusPriority(statusA);
-        const priorityB = getStatusPriority(statusB);
-        if (priorityA !== priorityB) { return priorityA - priorityB; }
-        if (priorityA === 3) {
-            const isPrimaryA = isPrimaryDomain(a.domain);
-            const isPrimaryB = isPrimaryDomain(b.domain);
-            if (isPrimaryA && !isPrimaryB) return -1;
-            if (!isPrimaryA && isPrimaryB) return 1;
-        }
-        const systemA = a.system || '';
-        const systemB = b.system || '';
-        return systemA.localeCompare(systemB);
+
+        if (currentSortMode === 'expiry-asc') return compareByExpiry(a, b, false);
+        if (currentSortMode === 'expiry-desc') return compareByExpiry(a, b, true);
+        if (currentSortMode === 'domain-asc') return a.domain.localeCompare(b.domain);
+
+        // 默认：先按状态分档，同档内按到期时间从近到远
+        const priorityA = statusPriority(a);
+        const priorityB = statusPriority(b);
+        if (priorityA !== priorityB) return priorityA - priorityB;
+        return compareByExpiry(a, b, false);
     });
+    return sorted;
+}
+
+// 切换排序方式并记住选择
+function setSortMode(mode) {
+    currentSortMode = SORT_MODES.includes(mode) ? mode : 'status';
+    try {
+        localStorage.setItem(SORT_STORAGE_KEY, currentSortMode);
+    } catch (e) {
+        // 隐私模式下 localStorage 可能不可用，忽略即可
+    }
+    allDomains = sortDomains(allDomains);
+    currentPage = 1;
+    applyFiltersAndSearch();
+}
+
+function initSortMode() {
+    let saved = null;
+    try {
+        saved = localStorage.getItem(SORT_STORAGE_KEY);
+    } catch (e) { /* 忽略 */ }
+    currentSortMode = SORT_MODES.includes(saved) ? saved : 'status';
+    const select = document.getElementById('sortSelect');
+    if (select) select.value = currentSortMode;
 }
 
 function resetFiltersAndRender() {

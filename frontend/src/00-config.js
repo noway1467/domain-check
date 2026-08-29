@@ -15,3 +15,8 @@ let lastOperatedDomain = null; // 存储最近操作的域名，用于临时置�
 const VIEW_STORAGE_KEY = 'domainViewMode';
 // 视图模式：card=信息卡，compact=极简列表（只看域名/状态/剩余/到期）
 let currentViewMode = 'card';
+
+const SORT_STORAGE_KEY = 'domainSortMode';
+// 排序方式。status=默认（按状态分档，已到期在前），expiry-asc=最快到期在前
+const SORT_MODES = ['status', 'expiry-asc', 'expiry-desc', 'domain-asc'];
+let currentSortMode = 'status';

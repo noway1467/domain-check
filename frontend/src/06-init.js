@@ -1,8 +1,9 @@
 // 06-init.js — 事件监听和初始化
 
 window.addEventListener('load', async () => {
-    // 先读回上次选的视图，避免首屏用默认视图渲染一次再跳变
+    // 先读回上次选的视图和排序，避免首屏用默认值渲染一次再跳变
     initViewMode();
+    initSortMode();
 
     await fetchDomains();
 
@@ -13,6 +14,12 @@ window.addEventListener('load', async () => {
             const btn = e.target.closest('.view-btn');
             if (btn) setViewMode(btn.dataset.view);
         });
+    }
+
+    // 排序方式切换
+    const sortSelect = document.getElementById('sortSelect');
+    if (sortSelect) {
+        sortSelect.addEventListener('change', (e) => setSortMode(e.target.value));
     }
 
     // 绑定管理按钮事件
