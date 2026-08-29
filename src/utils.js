@@ -31,7 +31,11 @@ export function isPrimaryDomain(domain) {
 
 // TG通知函数
 export async function sendtgMessage(message, tgid, tgtoken) {
-    if (!tgid || !tgtoken) return;
+    if (!tgid || !tgtoken) {
+        // 缺任意一个都推不出去，明确写进日志，避免静默失败
+        console.warn(`Telegram 未配置完整，跳过推送 (TGID: ${tgid ? '已设置' : '缺失'}, TGTOKEN: ${tgtoken ? '已设置' : '缺失'})`);
+        return false;
+    }
     const url = `https://api.telegram.org/bot${tgtoken}/sendMessage`;
     const params = {
         chat_id: tgid,
@@ -39,12 +43,20 @@ export async function sendtgMessage(message, tgid, tgtoken) {
         parse_mode: "HTML"
     };
     try {
-        await fetch(url, {
+        const resp = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(params),
         });
+        if (!resp.ok) {
+            // Telegram 会用 4xx 说明原因（chat 不存在、token 无效、HTML 标签不合法等）
+            const detail = await resp.text().catch(() => '');
+            console.error(`Telegram 推送失败 HTTP ${resp.status}: ${detail}`);
+            return false;
+        }
+        return true;
     } catch (error) {
         console.error('Telegram 消息推送失败:', error);
+        return false;
     }
 }

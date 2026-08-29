@@ -4,7 +4,9 @@
   "description": "域名到期监控探针",
   "main": "src/index.js",
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "tg:test": "node scripts/tg-test.mjs",
+    "tg:chatid": "node scripts/tg-test.mjs --chatid"
   },
   "repository": {
     "type": "git",

@@ -147,6 +147,17 @@ function getCurrentGroupTags() {
     return Array.from(document.querySelectorAll('#groupsTagList .group-tag')).map(t => t.dataset.group);
 }
 
+// 把输入框里还没确认的文字提交为标签（失焦、保存前调用）
+// 避免用户输入分组名后没按回车就直接保存，导致分组被丢弃
+function commitPendingGroupTag(fromUser = false) {
+    const input = document.getElementById('groupsInput');
+    if (!input) return;
+    const val = input.value.replace(/,/g, '').trim();
+    if (!val) return;
+    addGroupTag(val, fromUser);
+    input.value = '';
+}
+
 // 更新隐藏 input
 function updateGroupsHiddenInput() {
     const tags = getCurrentGroupTags();

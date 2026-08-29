@@ -94,14 +94,15 @@ function generateFormModal() {
                     <div class="autocomplete-dropdown" id="registerAccountDropdown"></div>
                 </div>
 
-                <label for="groups"><i class="fa fa-tags"></i> 分组 (可选)</label>
+                <label for="groupsInput"><i class="fa fa-tags"></i> 分组 (可选)</label>
                 <div class="groups-field">
                     <div class="groups-tag-list" id="groupsTagList"></div>
                     <div class="groups-input-wrap">
-                        <input type="text" id="groupsInput" placeholder="输入分组名称或选择已有分组" autocomplete="off">
-                        <i class="fas fa-chevron-down groups-arrow"></i>
+                        <input type="text" id="groupsInput" placeholder="输入分组名称，回车添加；点击右侧箭头选择已有分组" autocomplete="off">
+                        <i class="fas fa-chevron-down groups-arrow" id="groupsArrow" title="选择已有分组"></i>
                         <div class="autocomplete-dropdown" id="groupsDropdown"></div>
                     </div>
+                    <span class="field-hint">回车、空格或逗号确认一个分组，可添加多个</span>
                     <input type="hidden" id="groups" value="">
                 </div>
 

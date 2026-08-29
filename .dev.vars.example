@@ -1,0 +1,18 @@
+# 本地开发/测试用的环境变量示例
+# 复制为 .dev.vars 后填入真实值。.dev.vars 已在 .gitignore 中，不会被提交。
+#
+# 测试 TG 通知:
+#   npm run tg:chatid   # 查询你的 chat id（只需先填 TGTOKEN）
+#   npm run tg:test     # 发送一条模拟到期提醒
+
+# Telegram bot token，找 @BotFather 创建 bot 后获得
+TGTOKEN=
+
+# 接收通知的 chat id。私聊为正整数，群为负数，超级群以 -100 开头
+TGID=
+
+# 到期提醒阈值（天），默认 30
+DAYS=30
+
+# 管理后台密码，默认 123123
+PASSWORD=

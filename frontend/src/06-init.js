@@ -83,8 +83,25 @@ window.addEventListener('load', async () => {
             }
         });
         groupsInput.addEventListener('blur', () => {
-            setTimeout(hideGroupsDropdown, 200);
+            // 失焦时把没确认的文字存为标签，不弹提示（点下拉项时交给下拉逻辑处理）
+            setTimeout(() => {
+                hideGroupsDropdown();
+                commitPendingGroupTag(false);
+            }, 200);
         });
+        // 点击箭头展开/收起已有分组
+        const groupsArrow = document.getElementById('groupsArrow');
+        if (groupsArrow) {
+            groupsArrow.addEventListener('click', () => {
+                const dropdown = document.getElementById('groupsDropdown');
+                if (dropdown.style.display === 'block') {
+                    hideGroupsDropdown();
+                } else {
+                    groupsInput.focus();
+                    showGroupsDropdown('');
+                }
+            });
+        }
         // 点击下拉选项
         document.getElementById('groupsDropdown').addEventListener('click', (e) => {
             const item = e.target.closest('.autocomplete-dropdown-item');

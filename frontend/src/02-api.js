@@ -184,6 +184,8 @@ async function fetchDomains() {
 // 提交 (添加/编辑) 域名
 async function submitDomainForm(e) {
     e.preventDefault();
+    // 保存前先确认输入框里残留的分组名，否则会被丢掉
+    commitPendingGroupTag(false);
     const modal = document.getElementById('domainFormModal');
     const domainValue = document.getElementById('domain').value.trim();
     

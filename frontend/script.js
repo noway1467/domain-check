@@ -357,6 +357,8 @@ async function fetchDomains() {
 // 提交 (添加/编辑) 域名
 async function submitDomainForm(e) {
     e.preventDefault();
+    // 保存前先确认输入框里残留的分组名，否则会被丢掉
+    commitPendingGroupTag(false);
     const modal = document.getElementById('domainFormModal');
     const domainValue = document.getElementById('domain').value.trim();
     
@@ -840,6 +842,17 @@ function getCurrentGroupTags() {
     return Array.from(document.querySelectorAll('#groupsTagList .group-tag')).map(t => t.dataset.group);
 }
 
+// 把输入框里还没确认的文字提交为标签（失焦、保存前调用）
+// 避免用户输入分组名后没按回车就直接保存，导致分组被丢弃
+function commitPendingGroupTag(fromUser = false) {
+    const input = document.getElementById('groupsInput');
+    if (!input) return;
+    const val = input.value.replace(/,/g, '').trim();
+    if (!val) return;
+    addGroupTag(val, fromUser);
+    input.value = '';
+}
+
 // 更新隐藏 input
 function updateGroupsHiddenInput() {
     const tags = getCurrentGroupTags();
@@ -1217,8 +1230,25 @@ window.addEventListener('load', async () => {
             }
         });
         groupsInput.addEventListener('blur', () => {
-            setTimeout(hideGroupsDropdown, 200);
+            // 失焦时把没确认的文字存为标签，不弹提示（点下拉项时交给下拉逻辑处理）
+            setTimeout(() => {
+                hideGroupsDropdown();
+                commitPendingGroupTag(false);
+            }, 200);
         });
+        // 点击箭头展开/收起已有分组
+        const groupsArrow = document.getElementById('groupsArrow');
+        if (groupsArrow) {
+            groupsArrow.addEventListener('click', () => {
+                const dropdown = document.getElementById('groupsDropdown');
+                if (dropdown.style.display === 'block') {
+                    hideGroupsDropdown();
+                } else {
+                    groupsInput.focus();
+                    showGroupsDropdown('');
+                }
+            });
+        }
         // 点击下拉选项
         document.getElementById('groupsDropdown').addEventListener('click', (e) => {
             const item = e.target.closest('.autocomplete-dropdown-item');

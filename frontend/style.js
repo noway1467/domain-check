@@ -543,6 +543,22 @@ export const HTML_CSS = `
     color: #999;
     font-size: 0.7rem;
 }
+/* 分组箭头可点击展开已有分组 */
+.groups-arrow {
+    pointer-events: auto;
+    cursor: pointer;
+    padding: 6px;
+    margin: -6px;
+}
+.groups-arrow:hover {
+    color: var(--primary);
+}
+.field-hint {
+    display: block;
+    margin-top: 5px;
+    font-size: 0.75rem;
+    color: #8a94a6;
+}
 
 /* 注册商下拉选择器 */
 .autocomplete-field {
