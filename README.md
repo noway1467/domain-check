@@ -104,8 +104,18 @@
 | `BGIMG` | 背景图片 | `https://example.com/bg.png` | ❌ |
 | `TGID` | tg 机器人 chat id，留空则不发通知 | `123456789` | ❌ |
 | `TGTOKEN` | tg 机器人 token，留空则不发通知 | `123:ABC...` | ❌ |
+| `MAX_LOGIN_ATTEMPTS` | 密码错误几次后锁定该 IP | `5` | ❌ |
+| `LOCKOUT_MINUTES` | 锁定时长（分钟） | `60` | ❌ |
 
 > `TGID` 与 `TGTOKEN` 必须同时设置，缺一个就不会推送。
+
+## 登录保护
+
+同一 IP 连续输错密码达到 `MAX_LOGIN_ATTEMPTS`（默认 5 次）后锁定 `LOCKOUT_MINUTES`（默认 60 分钟），
+锁定期内即使密码正确也不放行，登录框与按钮置灰并显示剩余时间。成功登录立即清零计数。
+
+失败记录以 `login_fail:<IP>` 存在 KV 中，由 TTL 自动清理。IP 取自 Cloudflare 注入的
+`CF-Connecting-IP`，客户端无法伪造。KV 未绑定或读取故障时选择放行，避免把自己锁在门外。
 
 ## 测试 TG 通知
 

@@ -1,5 +1,12 @@
 // src/utils.js
 
+// 解析正整数环境变量，非法值回落到默认值
+// 直接用 Number() 时，DAYS 填成非法值会得到 NaN，所有比较恒为 false，通知会静默失效
+function toPositiveInt(value, fallback) {
+    const n = Number(value);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
 // 从环境变量读取配置
 export function getConfig(env) {
     return {
@@ -10,7 +17,9 @@ export function getConfig(env) {
         blogURL: env.BLOG_URL || 'https://blog.notett.com/post/2025/11/251118-domain-check/',
         blogName: env.BLOG_NAME || 'QingYun Blog',
         password: env.PASSWORD || "123123",
-        days: Number(env.DAYS || 30), // 用于前端即将到期判断
+        days: toPositiveInt(env.DAYS, 30), // 用于前端即将到期判断
+        maxLoginAttempts: toPositiveInt(env.MAX_LOGIN_ATTEMPTS, 5),
+        lockoutMinutes: toPositiveInt(env.LOCKOUT_MINUTES, 60),
         tgid: env.TGID || env.TG_CHAT_ID,
         tgtoken: env.TGTOKEN || env.TG_BOT_TOKEN
     };

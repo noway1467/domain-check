@@ -1,6 +1,9 @@
 // src/auth.js
 
 import { getConfig } from './utils.js';
+import {
+    getClientIP, checkLoginLock, recordLoginFailure, clearLoginFailures, formatRemaining,
+} from './ratelimit.js';
 
 // 认证逻辑
 export async function authenticate(request, env) {
@@ -24,35 +27,64 @@ export async function authenticate(request, env) {
 // 登录处理逻辑（支持自定义跳转路径）
 export async function handleLogin(request, env, redirectPath = '/') {
     const config = getConfig(env);
+    const ip = getClientIP(request);
+    const page = (opts) => new Response(
+        generateLoginPage({ siteName: config.siteName, siteIcon: config.siteIcon, bgimgURL: config.bgimgURL, ...opts }),
+        { headers: { 'Content-Type': 'text/html' }, status: opts.status || 200 }
+    );
+
     if (request.method === 'GET') {
-        const html = generateLoginPage(false, config.siteName, config.siteIcon, config.bgimgURL);
-        return new Response(html, { headers: { 'Content-Type': 'text/html' } });
-    } else if (request.method === 'POST') {
+        // 锁定期内打开页面也如实告知，而不是让人白填一遍
+        const lock = await checkLoginLock(env, ip, config);
+        return lock.locked
+            ? page({ lockedFor: formatRemaining(lock.remainingSeconds), status: 429 })
+            : page({});
+    }
+
+    if (request.method === 'POST') {
+        const lock = await checkLoginLock(env, ip, config);
+        if (lock.locked) {
+            return page({ lockedFor: formatRemaining(lock.remainingSeconds), status: 429 });
+        }
+
         let password;
         try {
             const formData = await request.formData();
             password = formData.get('password');
-            if (password === config.password) {
-                const expires = new Date();
-                expires.setDate(expires.getDate() + 7);
-                const headers = new Headers();
-                headers.set('Location', redirectPath);
-                headers.set('Set-Cookie', `auth=${encodeURIComponent(password)}; Expires=${expires.toUTCString()}; HttpOnly; Path=/; Secure; SameSite=Lax`);
-                return new Response(null, { status: 302, headers: headers });
-            } else {
-                const html = generateLoginPage(true, config.siteName, config.siteIcon, config.bgimgURL);
-                return new Response(html, { headers: { 'Content-Type': 'text/html' } });
-            }
         } catch (error) {
             return new Response('Bad Request', { status: 400 });
         }
+
+        if (password === config.password) {
+            await clearLoginFailures(env, ip);
+            const expires = new Date();
+            expires.setDate(expires.getDate() + 7);
+            const headers = new Headers();
+            headers.set('Location', redirectPath);
+            headers.set('Set-Cookie', `auth=${encodeURIComponent(password)}; Expires=${expires.toUTCString()}; HttpOnly; Path=/; Secure; SameSite=Lax`);
+            return new Response(null, { status: 302, headers });
+        }
+
+        const result = await recordLoginFailure(env, ip, config);
+        console.warn(`登录失败 IP=${ip} 第 ${result.attempts} 次${result.locked ? '，已锁定' : ''}`);
+        return result.locked
+            ? page({ lockedFor: formatRemaining(result.remainingSeconds), status: 429 })
+            : page({ showError: true, remainingAttempts: result.remainingAttempts, status: 401 });
     }
+
     return new Response('Method Not Allowed', { status: 405 });
 }
 
 // 生成登录页面HTML
-export function generateLoginPage(showError = false, siteName, siteIcon, bgimgURL) {
+export function generateLoginPage({
+    showError = false, siteName, siteIcon, bgimgURL,
+    lockedFor = null, remainingAttempts = null,
+} = {}) {
   const currentYear = new Date().getFullYear();
+  const isLocked = Boolean(lockedFor);
+  const errorText = remainingAttempts !== null && remainingAttempts > 0
+      ? `密码错误，还可尝试 ${remainingAttempts} 次`
+      : '密码错误，请重试';
     return `
     <!DOCTYPE html>
     <html lang="zh-CN">
@@ -149,6 +181,22 @@ export function generateLoginPage(showError = false, siteName, siteIcon, bgimgUR
           border-radius: 4px;
           display: ${showError ? 'block' : 'none'};
         }
+        .locked {
+          color: #b3541e;
+          margin-top: 15px;
+          padding: 12px;
+          background-color: rgba(231, 126, 34, 0.12);
+          border-radius: 6px;
+          font-size: 0.9rem;
+          line-height: 1.6;
+        }
+        input[type="password"]:disabled, button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+        button:disabled:hover {
+          background-color: #186db3;
+        }
         .footer {
           background-color: none;
           color: #333333;
@@ -192,10 +240,14 @@ export function generateLoginPage(showError = false, siteName, siteIcon, bgimgUR
         <form id="loginForm" action="/login" method="POST">
           <div class="input-group">
             <label for="password">访问密码</label>
-            <input type="password" id="password" name="password" required autocomplete="current-password">
+            <input type="password" id="password" name="password" required autocomplete="current-password"${isLocked ? ' disabled' : ''}>
           </div>
-          <button type="submit">登录系统</button>
-          <div id="errorMessage" class="error">密码错误，请重试</div>
+          <button type="submit"${isLocked ? ' disabled' : ''}>登录系统</button>
+          <div id="errorMessage" class="error">${errorText}</div>
+          ${isLocked ? `<div class="locked">
+            <i class="fas fa-lock"></i> 失败次数过多，已暂时锁定<br>
+            请在 <b>${lockedFor}</b> 后重试
+          </div>` : ''}
         </form>
         <div class="footer">
           <p><span>Copyright © ${currentYear} Yutian81</span></p>
