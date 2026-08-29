@@ -135,9 +135,11 @@ function updateFormRequiredStatus(domainValue) {
 function getAllExistingGroups() {
     const groups = new Set();
     allDomains.forEach(d => {
-        (d.groups || '').split(',').map(g => g.trim()).filter(g => g).forEach(g => groups.add(g));
+        (d.groups || '').split(',').map(g => g.trim())
+            .filter(g => g && !RESERVED_GROUPS.includes(g))
+            .forEach(g => groups.add(g));
     });
-    return Array.from(groups).sort();
+    return Array.from(groups).sort((a, b) => a.localeCompare(b, 'zh'));
 }
 
 // 获取当前已选标签
@@ -152,9 +154,14 @@ function updateGroupsHiddenInput() {
 }
 
 // 添加一个分组标签
-function addGroupTag(name) {
+// fromUser=true 表示是用户手动输入的，会给出保留名提示；初始化历史数据时静默跳过
+function addGroupTag(name, fromUser = false) {
     name = name.trim();
     if (!name) return;
+    if (RESERVED_GROUPS.includes(name)) {
+        if (fromUser) showAlert(`"${name}" 是系统内置分组，不能作为自定义分组名`);
+        return;
+    }
     const current = getCurrentGroupTags();
     if (current.includes(name)) return;
 

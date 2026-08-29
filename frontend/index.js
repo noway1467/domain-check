@@ -15,19 +15,16 @@ export function generateBgStyle(bgimgURL) {
 }
 
 // 导出页脚生成函数
-export function generateFooter(githubURL, blogURL, blogName) {
+export function generateFooter() {
     const currentYear = new Date().getFullYear();
     const startYear = 2025;
-    const yearText = currentYear === startYear 
+    const yearText = currentYear === startYear
         ? `Copyright © ${startYear}`
         : `Copyright © ${startYear}-${currentYear}`;
-    
+
     return `
         <div class="footer">
-            <p><span>${yearText} Yutian81</span><span>|</span>
-                <a href="${githubURL}" target="_blank"><i class="fab fa-github"></i> Github</a><span>|</span>
-                <a href="${blogURL}" target="_blank"><i class="fas fa-blog"></i> ${blogName}</a>
-            </p>
+            <p><span>${yearText} Yutian81</span></p>
         </div>
     `;
 }
@@ -114,9 +111,9 @@ function generateFormModal() {
     </div>`;
 }
 
-export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL, githubURL, blogURL, blogName) {
+export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL) {
     const bgimgStyle = generateBgStyle(bgimgURL);
-    const footerHTML = generateFooter(githubURL, blogURL, blogName);
+    const footerHTML = generateFooter();
     const headerHTML = generateAdminHeader(siteName);
     const formModal = generateFormModal();
 

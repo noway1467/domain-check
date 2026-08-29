@@ -27,12 +27,14 @@ window.addEventListener('load', async () => {
         window.location.href = '/logout';
     });
 
-    // 模态框事件
+    // 模态框事件（不响应遮罩层点击，避免误关丢失未保存的内容）
     const modal = document.getElementById('domainFormModal');
     if (modal) {
         modal.querySelector('.close-btn').addEventListener('click', () => modal.style.display = 'none');
-        window.addEventListener('click', (event) => {
-            if (event.target === modal) { modal.style.display = 'none'; }
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && modal.style.display === 'block') {
+                modal.style.display = 'none';
+            }
         });
         document.getElementById('domainForm').addEventListener('submit', submitDomainForm);
     }
@@ -61,7 +63,7 @@ window.addEventListener('load', async () => {
                 e.preventDefault();
                 const val = e.target.value.replace(/,/g, '').trim();
                 if (val) {
-                    addGroupTag(val);
+                    addGroupTag(val, true);
                     e.target.value = '';
                     hideGroupsDropdown();
                 }
@@ -70,7 +72,7 @@ window.addEventListener('load', async () => {
                 const val = e.target.value.trim();
                 if (val) {
                     e.preventDefault();
-                    addGroupTag(val);
+                    addGroupTag(val, true);
                     e.target.value = '';
                     hideGroupsDropdown();
                 }

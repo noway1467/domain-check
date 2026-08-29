@@ -2,6 +2,8 @@
 
 const DOMAINS_API = '/api/domains';
 const ITEMS_PER_PAGE = 12; // 每页12个域名信息卡
+// 保留分组名：由系统自动计算，不能作为自定义标签使用
+const RESERVED_GROUPS = ['全部', '一级域名', '二级域名', '未分组'];
 let allDomains = []; // 存储所有域名数据
 let currentFilteredDomains = []; // 存储当前过滤和搜索后的数据
 let currentPage = 1; // 默认显示第一页

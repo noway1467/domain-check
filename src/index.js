@@ -61,7 +61,6 @@ export default {
             if (authResponse) return authResponse;
             return new Response(HTML_TEMPLATE(
                 config.siteName, config.siteIcon, config.bgimgURL,
-                config.githubURL, config.blogURL, config.blogName,
             ), {
                 headers: { 
                     'Content-Type': 'text/html;charset=UTF-8',

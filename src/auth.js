@@ -25,7 +25,7 @@ export async function authenticate(request, env) {
 export async function handleLogin(request, env, redirectPath = '/') {
     const config = getConfig(env);
     if (request.method === 'GET') {
-        const html = generateLoginPage(false, config.siteName, config.siteIcon, config.bgimgURL, config.githubURL, config.blogURL, config.blogName);
+        const html = generateLoginPage(false, config.siteName, config.siteIcon, config.bgimgURL);
         return new Response(html, { headers: { 'Content-Type': 'text/html' } });
     } else if (request.method === 'POST') {
         let password;
@@ -40,7 +40,7 @@ export async function handleLogin(request, env, redirectPath = '/') {
                 headers.set('Set-Cookie', `auth=${encodeURIComponent(password)}; Expires=${expires.toUTCString()}; HttpOnly; Path=/; Secure; SameSite=Lax`);
                 return new Response(null, { status: 302, headers: headers });
             } else {
-                const html = generateLoginPage(true, config.siteName, config.siteIcon, config.bgimgURL, config.githubURL, config.blogURL, config.blogName);
+                const html = generateLoginPage(true, config.siteName, config.siteIcon, config.bgimgURL);
                 return new Response(html, { headers: { 'Content-Type': 'text/html' } });
             }
         } catch (error) {
@@ -51,7 +51,7 @@ export async function handleLogin(request, env, redirectPath = '/') {
 }
 
 // 生成登录页面HTML
-export function generateLoginPage(showError = false, siteName, siteIcon, bgimgURL, githubURL, blogURL, blogName) {
+export function generateLoginPage(showError = false, siteName, siteIcon, bgimgURL) {
   const currentYear = new Date().getFullYear();
     return `
     <!DOCTYPE html>
@@ -198,13 +198,7 @@ export function generateLoginPage(showError = false, siteName, siteIcon, bgimgUR
           <div id="errorMessage" class="error">密码错误，请重试</div>
         </form>
         <div class="footer">
-          <p>
-            <span>Copyright © ${currentYear} Yutian81</span><span>|</span>
-            <a href="${githubURL}" target="_blank">
-              <i class="fab fa-github"></i> Github</a><span>|</span>
-            <a href="${blogURL}" target="_blank">
-              <i class="fas fa-blog"></i> ${blogName}</a>
-          </p>
+          <p><span>Copyright © ${currentYear} Yutian81</span></p>
         </div>
       </div>
     </body>

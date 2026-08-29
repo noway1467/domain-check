@@ -3,7 +3,9 @@
 function applyFiltersAndSearch() {
     const commonFilters = (domain) => {
         // 分组过滤
-        const domainGroups = (domain.groups || '').split(',').map(g => g.trim()).filter(g => g);
+        // 保留名（如手工填进去的"未分组"）不算作有效自定义分组
+        const domainGroups = (domain.groups || '').split(',').map(g => g.trim())
+            .filter(g => g && !RESERVED_GROUPS.includes(g));
         const domainLevel = getDomainLevel(domain.domain);
         let groupMatch = true;
 

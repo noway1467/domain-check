@@ -3,6 +3,8 @@ export const HTML_JS = `
 
 const DOMAINS_API = '/api/domains';
 const ITEMS_PER_PAGE = 12; // 每页12个域名信息卡
+// 保留分组名：由系统自动计算，不能作为自定义标签使用
+const RESERVED_GROUPS = ['全部', '一级域名', '二级域名', '未分组'];
 let allDomains = []; // 存储所有域名数据
 let currentFilteredDomains = []; // 存储当前过滤和搜索后的数据
 let currentPage = 1; // 默认显示第一页
@@ -492,21 +494,20 @@ function renderGroupTags(groupsStr) {
 
 function renderGroupTabs() {
     const tabsEl = document.getElementById('groupTabs');
-    const existingGroups = ['全部', '一级域名', '二级域名', '未分组'];
+    if (!tabsEl) return;
     const customGroups = new Set();
 
     allDomains.forEach(d => {
         (d.groups || '').split(',').map(g => g.trim()).filter(Boolean)
+            // 与保留分组同名的标签不再单独出条，避免重复标签栏
+            .filter(g => !RESERVED_GROUPS.includes(g))
             .forEach(g => customGroups.add(g));
     });
 
-    let html = '';
-    [...existingGroups, ...customGroups].forEach(g => {
-        if (existingGroups.indexOf(g) !== -1 || !existingGroups.includes(g)) {
-            html += \`<button class="tab-btn \${currentGroup === g ? 'active' : ''}" data-group="\${g}">\${g}</button>\`;
-        }
-    });
-    tabsEl.innerHTML = html;
+    const groups = [...RESERVED_GROUPS, ...[...customGroups].sort((a, b) => a.localeCompare(b, 'zh'))];
+    tabsEl.innerHTML = groups.map(g =>
+        \`<button class="tab-btn \${currentGroup === g ? 'active' : ''}" data-group="\${g}">\${g}</button>\`
+    ).join('');
 }
 
 function createDomainCard(info) {
@@ -539,9 +540,16 @@ function createDomainCard(info) {
 
     const displayDomain = info.domain;
     const displayAccount = info.registerAccount || 'N/A';
+    const systemName = info.system || 'N/A';
+    const registrarHTML = info.systemURL
+        ? \`<a href="\${info.systemURL}" target="_blank" title="点击直达">\${systemName} <i class="fas fa-arrow-up-right-from-square registrar-link-icon"></i></a>\`
+        : systemName;
+
     const actionsHTML = \`
         <div class="card-actions">
-            <input type="checkbox" class="card-checkbox" data-domain="\${info.domain}">
+            <label class="card-check-wrap" title="选择此卡片">
+                <input type="checkbox" class="card-checkbox" data-domain="\${info.domain}">
+            </label>
             <div class="card-action-icons">
                 <i class="fas fa-copy card-action-icon copy-icon" data-domain="\${info.domain}" title="克隆此卡片"></i>
                 <i class="fas fa-sync-alt card-action-icon renew-icon" data-domain="\${info.domain}" title="续期"></i>
@@ -551,24 +559,46 @@ function createDomainCard(info) {
         </div>\`;
 
     return \`
-        <div class="domain-card" style="--status-color: \${statusColor}; --border-color: \${statusColor};">
+        <div class="domain-card" style="--status-color: \${statusColor};">
             <div class="card-header">
-                <span class="card-domain" data-domain="\${info.domain}">\${displayDomain}</span>
-                <span class="card-status">\${statusText}</span>
+                <span class="card-domain" data-domain="\${info.domain}" title="点击复制域名">\${displayDomain}</span>
+                <span class="card-status"><span class="status-dot"></span>\${statusText}</span>
             </div>
+
+            <div class="card-remain">
+                <span class="card-remain-value">\${remainingText}</span>
+                <span class="card-remain-label">剩余</span>
+            </div>
+
             <div class="card-info">
-                <p><strong><i class="fa fa-registered"></i> 注册商: </strong> <a href="\${info.systemURL}" target="_blank" title="点击直达">\${info.system || 'N/A'}</a></p>
-                <p><strong><i class="fa fa-user"></i> 注册账号: </strong> \${displayAccount}</p>
-                <p><strong><i class="fa fa-calendar"></i> 注册时间: </strong> \${info.registrationDate || 'N/A'}</p>
-                <p><strong><i class="fa fa-calendar"></i> 到期时间: </strong> \${info.expirationDate || 'N/A'}</p>
-                <p>\${renderGroupTags(info.groups)}</p>
+                <div class="info-row">
+                    <span class="info-label"><i class="fa fa-registered"></i> 注册商</span>
+                    <span class="info-value">\${registrarHTML}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label"><i class="fa fa-user"></i> 账号</span>
+                    <span class="info-value">\${displayAccount}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label"><i class="fa fa-calendar-plus"></i> 注册</span>
+                    <span class="info-value">\${info.registrationDate || 'N/A'}</span>
+                </div>
+                <div class="info-row">
+                    <span class="info-label"><i class="fa fa-calendar-xmark"></i> 到期</span>
+                    <span class="info-value info-value-strong">\${info.expirationDate || 'N/A'}</span>
+                </div>
             </div>
+
+            <div class="card-groups">\${renderGroupTags(info.groups)}</div>
+
             <div class="card-footer">
+                <div class="progress-meta">
+                    <span>已用 \${elapsedText}</span>
+                    <span>\${progressPercentText}</span>
+                </div>
                 <div class="progress-bar-container">
                     <div class="progress-bar" style="width: \${progressPercentage}%;"></div>
-                    <span class="progress-percent-display">\${progressPercentText}</span>
                 </div>
-                <div class="progress-text">已使用 \${elapsedText} | 剩余 \${remainingText}</div>
                 \${actionsHTML}
             </div>
         </div>\`;
@@ -798,9 +828,11 @@ function updateFormRequiredStatus(domainValue) {
 function getAllExistingGroups() {
     const groups = new Set();
     allDomains.forEach(d => {
-        (d.groups || '').split(',').map(g => g.trim()).filter(g => g).forEach(g => groups.add(g));
+        (d.groups || '').split(',').map(g => g.trim())
+            .filter(g => g && !RESERVED_GROUPS.includes(g))
+            .forEach(g => groups.add(g));
     });
-    return Array.from(groups).sort();
+    return Array.from(groups).sort((a, b) => a.localeCompare(b, 'zh'));
 }
 
 // 获取当前已选标签
@@ -815,9 +847,14 @@ function updateGroupsHiddenInput() {
 }
 
 // 添加一个分组标签
-function addGroupTag(name) {
+// fromUser=true 表示是用户手动输入的，会给出保留名提示；初始化历史数据时静默跳过
+function addGroupTag(name, fromUser = false) {
     name = name.trim();
     if (!name) return;
+    if (RESERVED_GROUPS.includes(name)) {
+        if (fromUser) showAlert(\`"\${name}" 是系统内置分组，不能作为自定义分组名\`);
+        return;
+    }
     const current = getCurrentGroupTags();
     if (current.includes(name)) return;
 
@@ -992,7 +1029,9 @@ async function submitRenew() {
 function applyFiltersAndSearch() {
     const commonFilters = (domain) => {
         // 分组过滤
-        const domainGroups = (domain.groups || '').split(',').map(g => g.trim()).filter(g => g);
+        // 保留名（如手工填进去的"未分组"）不算作有效自定义分组
+        const domainGroups = (domain.groups || '').split(',').map(g => g.trim())
+            .filter(g => g && !RESERVED_GROUPS.includes(g));
         const domainLevel = getDomainLevel(domain.domain);
         let groupMatch = true;
 
@@ -1122,12 +1161,14 @@ window.addEventListener('load', async () => {
         window.location.href = '/logout';
     });
 
-    // 模态框事件
+    // 模态框事件（不响应遮罩层点击，避免误关丢失未保存的内容）
     const modal = document.getElementById('domainFormModal');
     if (modal) {
         modal.querySelector('.close-btn').addEventListener('click', () => modal.style.display = 'none');
-        window.addEventListener('click', (event) => {
-            if (event.target === modal) { modal.style.display = 'none'; }
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && modal.style.display === 'block') {
+                modal.style.display = 'none';
+            }
         });
         document.getElementById('domainForm').addEventListener('submit', submitDomainForm);
     }
@@ -1156,7 +1197,7 @@ window.addEventListener('load', async () => {
                 e.preventDefault();
                 const val = e.target.value.replace(/,/g, '').trim();
                 if (val) {
-                    addGroupTag(val);
+                    addGroupTag(val, true);
                     e.target.value = '';
                     hideGroupsDropdown();
                 }
@@ -1165,7 +1206,7 @@ window.addEventListener('load', async () => {
                 const val = e.target.value.trim();
                 if (val) {
                     e.preventDefault();
-                    addGroupTag(val);
+                    addGroupTag(val, true);
                     e.target.value = '';
                     hideGroupsDropdown();
                 }

@@ -150,42 +150,57 @@ export const HTML_CSS = `
 /* 域名卡片网格 */
 .domain-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     max-width: 1200px;
     margin: 0 auto;
-    gap: 20px;
+    gap: 18px;
     padding: 0 0 20px 0;
 }
 .domain-card {
-    background-color: rgba(255, 255, 255, 0.3);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    padding: 20px;
-    border-radius: 8px;
-    box-shadow: 2px 4px 4px rgba(0,0,0,0.2);
-    transition: transform 0.3s, box-shadow 0.3s;
+    background-color: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(14px) saturate(1.2);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    padding: 18px 18px 14px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    box-shadow: 0 4px 16px rgba(17, 32, 55, 0.10);
+    transition: transform 0.22s ease, box-shadow 0.22s ease;
     display: flex;
     flex-direction: column;
     position: relative;
+    overflow: hidden;
 }
-.domain-card:hover { transform: translateY(-3px); box-shadow: 0 0 8px rgba(0,0,0,0.25); }
+/* 顶部状态色条 */
+.domain-card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background-color: var(--status-color);
+}
+.domain-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 10px 28px rgba(17, 32, 55, 0.18);
+}
 .card-header {
     display: flex;
     justify-content: space-between;
-    align-items: center;
-    margin-bottom: 15px;
-    border-bottom: 2px solid rgba(24, 109, 179, 0.3);
-    padding-bottom: 10px;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 12px;
 }
 .card-domain {
-    font-size: 1.1rem;
-    font-weight: bold;
-    color: var(--primary);
+    font-size: 1.08rem;
+    font-weight: 600;
+    color: var(--text-color);
     cursor: pointer;
     word-break: break-all;
-    transition: color 0.3s ease;
+    letter-spacing: 0.01em;
+    transition: color 0.2s ease;
 }
-.card-domain:hover { color: var(--primary-hover); }
+.card-domain:hover { color: var(--primary); }
 .card-domain-masked {
     font-size: 1.1rem;
     font-weight: bold;
@@ -193,13 +208,47 @@ export const HTML_CSS = `
     word-break: break-all;
 }
 .card-status {
-    padding: 4px 8px;
-    margin-left: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex-shrink: 0;
+    padding: 3px 9px;
     border-radius: 50px;
-    color: white;
-    font-size: 0.8rem;
-    line-height: 0.95;
+    color: var(--status-color);
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+    background-color: rgba(255, 255, 255, 0.55);
+    border: 1px solid rgba(17, 32, 55, 0.12);
+    background-color: color-mix(in srgb, var(--status-color) 14%, transparent);
+    border-color: color-mix(in srgb, var(--status-color) 32%, transparent);
+}
+.status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
     background-color: var(--status-color);
+    flex-shrink: 0;
+}
+
+/* 剩余天数主视觉 */
+.card-remain {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-bottom: 14px;
+}
+.card-remain-value {
+    font-size: 1.7rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--status-color);
+    letter-spacing: -0.02em;
+}
+.card-remain-label {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
 }
 .group-tag {
     display: inline-block;
@@ -221,53 +270,76 @@ export const HTML_CSS = `
     flex-wrap: wrap;
     gap: 2px;
 }
-.card-info p {
-    margin: 5px 0;
+/* 信息行：左标签右值 */
+.card-info {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+}
+.info-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
     font-size: 0.8rem;
 }
-.card-info strong {
+.info-label {
+    color: var(--text-secondary);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.info-label i {
+    font-size: 0.75rem;
+    opacity: 0.7;
+    width: 12px;
+    text-align: center;
+}
+.info-value {
     color: var(--text-color);
-    font-weight: normal;
+    text-align: right;
+    word-break: break-all;
+    font-variant-numeric: tabular-nums;
 }
+.info-value-strong { font-weight: 600; }
 .card-info a {
-    color: inherit;
+    color: var(--primary);
     text-decoration: none;
+    transition: color 0.2s ease;
 }
-.card-info a:hover {
-    text-decoration: underline;
+.card-info a:hover { color: var(--primary-hover); text-decoration: underline; }
+.registrar-link-icon { font-size: 0.62rem; opacity: 0.6; }
+
+.card-groups {
+    margin-top: 12px;
+    min-height: 20px;
 }
+
 .card-footer {
     margin-top: auto;
-    padding-top: 8px;
+    padding-top: 14px;
+}
+.progress-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    margin-bottom: 5px;
+    font-variant-numeric: tabular-nums;
 }
 .progress-bar-container {
-    background-color: rgba(255, 255, 255, 0.35);
-    border-radius: 5px;
+    background-color: rgba(17, 32, 55, 0.10);
+    border-radius: 50px;
     overflow: hidden;
-    height: 15px;
+    height: 6px;
     position: relative;
 }
 .progress-bar {
     height: 100%;
+    border-radius: 50px;
     background-color: var(--status-color);
     transition: width 0.5s ease;
-}
-.progress-percent-display {
-    position: absolute;
-    right: 5px;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 0.75rem;
-    color: var(--text-color);
-    line-height: 1;
-    z-index: 2;
-}
-.progress-text {
-    font-size: 0.8rem;
-    text-align: center;
-    margin-top: 5px;
-    font-weight: bold;
-    color: var(--text-secondary);
 }
 
 /* 卡片操作按钮区域 */
@@ -275,21 +347,35 @@ export const HTML_CSS = `
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-top: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(17, 32, 55, 0.08);
+}
+.card-check-wrap {
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
 }
 .card-action-icons {
     display: flex;
-    gap: 8px;
+    gap: 2px;
 }
 .card-action-icon {
     cursor: pointer;
-    font-size: 1rem;
-    padding: 4px 6px;
-    border-radius: 4px;
-    transition: background-color 0.2s, color 0.2s;
+    font-size: 0.85rem;
+    width: 28px;
+    height: 28px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 7px;
+    opacity: 0.75;
+    transition: background-color 0.18s, opacity 0.18s, transform 0.18s;
 }
 .card-action-icon:hover {
-    background-color: rgba(0,0,0,0.1);
+    background-color: rgba(17, 32, 55, 0.08);
+    opacity: 1;
+    transform: translateY(-1px);
 }
 .card-checkbox {
     width: 18px;
@@ -667,6 +753,7 @@ export const HTML_CSS = `
     .domain-grid { grid-template-columns: repeat(auto-fill, minmax(95%, 1fr));  gap: 12px; }
     .card-header { align-items: flex-start; gap: 5px; }
     .card-status { align-self: flex-start; }
+    .card-remain-value { font-size: 1.5rem; }
 
     .modal-content { margin: 6% auto; padding: 15px; }
     .toast-card { margin: 20px; padding: 15px; }
