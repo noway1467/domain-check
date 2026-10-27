@@ -36,24 +36,24 @@ function showModal(type, message) {
         actions.innerHTML = '';
 
         if (type === 'alert') {
-            icon.innerHTML = '<i class="fas fa-info-circle" style="color:#186db3;"></i>';
+            icon.innerHTML = '<i class="fas fa-info-circle" style="color:#4f46e5;"></i>';
             actions.innerHTML = '<button class="toast-btn toast-btn-primary" id="toastOkBtn">确定</button>';
             const btn = document.getElementById('toastOkBtn');
             btn.onclick = () => { overlay.style.display = 'none'; resolve(); };
         } else if (type === 'confirm') {
-            icon.innerHTML = '<i class="fas fa-exclamation-triangle" style="color:#f39c12;"></i>';
+            icon.innerHTML = '<i class="fas fa-exclamation-triangle" style="color:#f59e0b;"></i>';
             actions.innerHTML = `
                 <button class="toast-btn toast-btn-cancel" id="toastCancelBtn">取消</button>
                 <button class="toast-btn toast-btn-primary" id="toastConfirmBtn">确定</button>`;
             document.getElementById('toastCancelBtn').onclick = () => { overlay.style.display = 'none'; resolve(false); };
             document.getElementById('toastConfirmBtn').onclick = () => { overlay.style.display = 'none'; resolve(true); };
         } else if (type === 'error') {
-            icon.innerHTML = '<i class="fas fa-times-circle" style="color:#e74c3c;"></i>';
+            icon.innerHTML = '<i class="fas fa-times-circle" style="color:#ef4444;"></i>';
             actions.innerHTML = '<button class="toast-btn toast-btn-primary" id="toastOkBtn">确定</button>';
             const btn = document.getElementById('toastOkBtn');
             btn.onclick = () => { overlay.style.display = 'none'; resolve(); };
         } else if (type === 'success') {
-            icon.innerHTML = '<i class="fas fa-check-circle" style="color:#27ae60;"></i>';
+            icon.innerHTML = '<i class="fas fa-check-circle" style="color:#10b981;"></i>';
             actions.innerHTML = '<button class="toast-btn toast-btn-primary" id="toastOkBtn">确定</button>';
             const btn = document.getElementById('toastOkBtn');
             btn.onclick = () => { overlay.style.display = 'none'; resolve(); };

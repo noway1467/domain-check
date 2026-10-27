@@ -97,7 +97,7 @@ function updateFormRequiredStatus(domainValue) {
     if (domainExists) {
         if (warningEl) {
             warningEl.textContent = '域名已存在，请勿重复添加';
-            warningEl.style.color = '#e74c3c'; 
+            warningEl.style.color = '#ef4444'; 
             warningEl.style.display = 'block';
         }
         requiredFields.forEach(id => {
@@ -111,7 +111,7 @@ function updateFormRequiredStatus(domainValue) {
     if (isPrimary) {
         if (warningEl) {
             warningEl.textContent = '检测为一级域名，可不填写日期和注册商，将使用 WHOIS API 自动获取';
-            warningEl.style.color = '#f39c12';
+            warningEl.style.color = '#f59e0b';
         }
         requiredFields.forEach(id => {
             const el = document.getElementById(id);
@@ -120,7 +120,7 @@ function updateFormRequiredStatus(domainValue) {
     } else {
         if (warningEl) {
             warningEl.textContent = '检测为二级域名，日期和注册商为必填项, 无法使用 WHOIS API 自动获取';
-            warningEl.style.color = '#e74c3c';
+            warningEl.style.color = '#ef4444';
         }
         requiredFields.forEach(id => {
             const el = document.getElementById(id);

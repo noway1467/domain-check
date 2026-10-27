@@ -53,27 +53,27 @@ function calculateExpirationDate() {
 // 获取域名状态信息
 function getDomainStatus(expirationDateStr) {
     if (!expirationDateStr) {
-        return { statusText: '信息缺失', statusColor: '#95a5a6', daysRemaining: 'N/A' };
+        return { statusText: '信息缺失', statusColor: '#94a3b8', daysRemaining: 'N/A' };
     }
     
     const now = new Date();
     const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
     const expirationTime = Date.parse(expirationDateStr);
     if (isNaN(expirationTime)) {
-        return { statusText: '日期格式错误', statusColor: '#95a5a6', daysRemaining: 'N/A' };
+        return { statusText: '日期格式错误', statusColor: '#94a3b8', daysRemaining: 'N/A' };
     }
     
     const timeDiff = expirationTime - todayUTC;
     const daysRemaining = Math.ceil(timeDiff / (1000 * 60 * 60 * 24));
     let statusText = '正常';
-    let statusColor = '#2ecc71';
+    let statusColor = '#10b981';
 
     if (daysRemaining <= 0) {
         statusText = '已到期';
-        statusColor = '#e74c3c';
+        statusColor = '#ef4444';
     } else if (daysRemaining <= globalConfig.daysThreshold) {
         statusText = '将到期';
-        statusColor = '#f39c12';
+        statusColor = '#f59e0b';
     }
 
     return { statusText, statusColor, daysRemaining };

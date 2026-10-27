@@ -77,27 +77,27 @@ function calculateExpirationDate() {
 // 获取域名状态信息
 function getDomainStatus(expirationDateStr) {
     if (!expirationDateStr) {
-        return { statusText: '信息缺失', statusColor: '#95a5a6', daysRemaining: 'N/A' };
+        return { statusText: '信息缺失', statusColor: '#94a3b8', daysRemaining: 'N/A' };
     }
     
     const now = new Date();
     const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
     const expirationTime = Date.parse(expirationDateStr);
     if (isNaN(expirationTime)) {
-        return { statusText: '日期格式错误', statusColor: '#95a5a6', daysRemaining: 'N/A' };
+        return { statusText: '日期格式错误', statusColor: '#94a3b8', daysRemaining: 'N/A' };
     }
     
     const timeDiff = expirationTime - todayUTC;
     const daysRemaining = Math.ceil(timeDiff / (1000 * 60 * 60 * 24));
     let statusText = '正常';
-    let statusColor = '#2ecc71';
+    let statusColor = '#10b981';
 
     if (daysRemaining <= 0) {
         statusText = '已到期';
-        statusColor = '#e74c3c';
+        statusColor = '#ef4444';
     } else if (daysRemaining <= globalConfig.daysThreshold) {
         statusText = '将到期';
-        statusColor = '#f39c12';
+        statusColor = '#f59e0b';
     }
 
     return { statusText, statusColor, daysRemaining };
@@ -141,24 +141,24 @@ function showModal(type, message) {
         actions.innerHTML = '';
 
         if (type === 'alert') {
-            icon.innerHTML = '<i class="fas fa-info-circle" style="color:#186db3;"></i>';
+            icon.innerHTML = '<i class="fas fa-info-circle" style="color:#4f46e5;"></i>';
             actions.innerHTML = '<button class="toast-btn toast-btn-primary" id="toastOkBtn">确定</button>';
             const btn = document.getElementById('toastOkBtn');
             btn.onclick = () => { overlay.style.display = 'none'; resolve(); };
         } else if (type === 'confirm') {
-            icon.innerHTML = '<i class="fas fa-exclamation-triangle" style="color:#f39c12;"></i>';
+            icon.innerHTML = '<i class="fas fa-exclamation-triangle" style="color:#f59e0b;"></i>';
             actions.innerHTML = \`
                 <button class="toast-btn toast-btn-cancel" id="toastCancelBtn">取消</button>
                 <button class="toast-btn toast-btn-primary" id="toastConfirmBtn">确定</button>\`;
             document.getElementById('toastCancelBtn').onclick = () => { overlay.style.display = 'none'; resolve(false); };
             document.getElementById('toastConfirmBtn').onclick = () => { overlay.style.display = 'none'; resolve(true); };
         } else if (type === 'error') {
-            icon.innerHTML = '<i class="fas fa-times-circle" style="color:#e74c3c;"></i>';
+            icon.innerHTML = '<i class="fas fa-times-circle" style="color:#ef4444;"></i>';
             actions.innerHTML = '<button class="toast-btn toast-btn-primary" id="toastOkBtn">确定</button>';
             const btn = document.getElementById('toastOkBtn');
             btn.onclick = () => { overlay.style.display = 'none'; resolve(); };
         } else if (type === 'success') {
-            icon.innerHTML = '<i class="fas fa-check-circle" style="color:#27ae60;"></i>';
+            icon.innerHTML = '<i class="fas fa-check-circle" style="color:#10b981;"></i>';
             actions.innerHTML = '<button class="toast-btn toast-btn-primary" id="toastOkBtn">确定</button>';
             const btn = document.getElementById('toastOkBtn');
             btn.onclick = () => { overlay.style.display = 'none'; resolve(); };
@@ -521,16 +521,16 @@ function renderSummary(domainsList) {
 
     const usableCount = normalCount + expiringCount;
     summaryEl.innerHTML = \`
-        <div class="summary-card \${currentStatusFilter === '全部' ? 'active' : ''}" style="--color: #186db3;" data-filter="全部">
+        <div class="summary-card \${currentStatusFilter === '全部' ? 'active' : ''}" style="--color: #4f46e5;" data-filter="全部">
             <h3><i class="fa fa-list-ol"></i> 全部</h3><p>\${total}</p>
         </div>
-        <div class="summary-card \${currentStatusFilter === '正常' ? 'active' : ''}" style="--color: #1dab58;" data-filter="正常">
+        <div class="summary-card \${currentStatusFilter === '正常' ? 'active' : ''}" style="--color: #10b981;" data-filter="正常">
             <h3><i class="fa fa-check"></i> 正常</h3><p>\${usableCount}</p>
         </div>
-        <div class="summary-card \${currentStatusFilter === '将到期' ? 'active' : ''}" style="--color: #f39c12;" data-filter="将到期">
+        <div class="summary-card \${currentStatusFilter === '将到期' ? 'active' : ''}" style="--color: #f59e0b;" data-filter="将到期">
             <h3><i class="fa fa-exclamation-triangle"></i> 将到期</h3><p>\${expiringCount}</p>
         </div>
-        <div class="summary-card \${currentStatusFilter === '已到期' ? 'active' : ''}" style="--color: #e74c3c;" data-filter="已到期">
+        <div class="summary-card \${currentStatusFilter === '已到期' ? 'active' : ''}" style="--color: #ef4444;" data-filter="已到期">
             <h3><i class="fa fa-times"></i> 已到期</h3><p>\${expiredCount}</p>
         </div>\`;
 
@@ -903,7 +903,7 @@ function updateFormRequiredStatus(domainValue) {
     if (domainExists) {
         if (warningEl) {
             warningEl.textContent = '域名已存在，请勿重复添加';
-            warningEl.style.color = '#e74c3c'; 
+            warningEl.style.color = '#ef4444'; 
             warningEl.style.display = 'block';
         }
         requiredFields.forEach(id => {
@@ -917,7 +917,7 @@ function updateFormRequiredStatus(domainValue) {
     if (isPrimary) {
         if (warningEl) {
             warningEl.textContent = '检测为一级域名，可不填写日期和注册商，将使用 WHOIS API 自动获取';
-            warningEl.style.color = '#f39c12';
+            warningEl.style.color = '#f59e0b';
         }
         requiredFields.forEach(id => {
             const el = document.getElementById(id);
@@ -926,7 +926,7 @@ function updateFormRequiredStatus(domainValue) {
     } else {
         if (warningEl) {
             warningEl.textContent = '检测为二级域名，日期和注册商为必填项, 无法使用 WHOIS API 自动获取';
-            warningEl.style.color = '#e74c3c';
+            warningEl.style.color = '#ef4444';
         }
         requiredFields.forEach(id => {
             const el = document.getElementById(id);
