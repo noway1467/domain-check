@@ -8,6 +8,7 @@ on:
       - 'src/**'
       - 'frontend/**'
       - 'wrangler.toml'
+      - '.github/workflows/deploy-to-cfworker.yml'
   workflow_dispatch:
 
 jobs:
@@ -58,8 +59,8 @@ jobs:
             done
             echo 'EOF'
           }
-          write_names secrets_list PASSWORD TGID TGTOKEN TG_WEBHOOK_SECRET >> "$GITHUB_OUTPUT"
-          write_names vars_list DAYS NOTIFY_MODE NOTIFY_SCHEDULE EXPIRED_NOTIFY_DAYS >> "$GITHUB_OUTPUT"
+          write_names secrets_list TG_WEBHOOK_SECRET >> "$GITHUB_OUTPUT"
+          write_names vars_list PASSWORD TGID TGTOKEN DAYS NOTIFY_MODE NOTIFY_SCHEDULE EXPIRED_NOTIFY_DAYS >> "$GITHUB_OUTPUT"
 
       - name: 🚀 部署到 CF Worker
         uses: cloudflare/wrangler-action@v3
