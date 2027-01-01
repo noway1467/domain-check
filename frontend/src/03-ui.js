@@ -17,13 +17,12 @@ function renderSummary(domainsList) {
         else if (statusText === '已到期') expiredCount++;
     });
 
-    const usableCount = normalCount + expiringCount;
     summaryEl.innerHTML = `
         <div class="summary-card ${currentStatusFilter === '全部' ? 'active' : ''}" style="--color: #4f46e5;" data-filter="全部">
             <h3><i class="fa fa-list-ol"></i> 全部</h3><p>${total}</p>
         </div>
         <div class="summary-card ${currentStatusFilter === '正常' ? 'active' : ''}" style="--color: #10b981;" data-filter="正常">
-            <h3><i class="fa fa-check"></i> 正常</h3><p>${usableCount}</p>
+            <h3><i class="fa fa-check"></i> 正常</h3><p>${normalCount}</p>
         </div>
         <div class="summary-card ${currentStatusFilter === '将到期' ? 'active' : ''}" style="--color: #f59e0b;" data-filter="将到期">
             <h3><i class="fa fa-exclamation-triangle"></i> 将到期</h3><p>${expiringCount}</p>
@@ -40,7 +39,7 @@ function renderSummary(domainsList) {
 function renderGroupTags(groupsStr) {
     if (!groupsStr) return '<span class="group-tag tag-ungrouped">未分组</span>';
     const tags = groupsStr.split(',').map(g => g.trim()).filter(Boolean)
-        .map(g => `<span class="group-tag">${g}</span>`).join('');
+        .map(g => `<span class="group-tag">${escapeHtml(g)}</span>`).join('');
     return `<span class="group-tags-container">${tags}</span>`;
 }
 
@@ -58,68 +57,67 @@ function renderGroupTabs() {
 
     const groups = [...RESERVED_GROUPS, ...[...customGroups].sort((a, b) => a.localeCompare(b, 'zh'))];
     tabsEl.innerHTML = groups.map(g =>
-        `<button class="tab-btn ${currentGroup === g ? 'active' : ''}" data-group="${g}">${g}</button>`
+        `<button class="tab-btn ${currentGroup === g ? 'active' : ''}" data-group="${escapeHtml(g)}">${escapeHtml(g)}</button>`
     ).join('');
 }
 
 function createDomainCard(info) {
     const { statusText, statusColor, daysRemaining } = getDomainStatus(info.expirationDate);
-    const registrationDate = new Date(info.registrationDate);
-    const expirationDate = new Date(info.expirationDate);
-    const today = new Date();
-
     let progressPercentage = 0;
-    let totalDays = 0;
-    let daysElapsed = 0;
-    let remainingText = daysRemaining;
+    let remainingText = 'N/A';
     let elapsedText = 'N/A';
     let progressPercentText = 'N/A';
 
-    if (info.registrationDate && info.expirationDate) {
-        totalDays = (expirationDate - registrationDate) / (1000 * 60 * 60 * 24);
-        daysElapsed = (today - registrationDate) / (1000 * 60 * 60 * 24);
-        progressPercentage = Math.min(100, Math.max(0, (daysElapsed / totalDays) * 100));
-        progressPercentText = progressPercentage.toFixed(1) + '%';
-        const elapsedDays = Math.floor(daysElapsed);
-        elapsedText = elapsedDays > 0 ? elapsedDays + ' 天' : '0 天';
+    if (Number.isInteger(daysRemaining)) {
         remainingText = daysRemaining > 0 ? daysRemaining + ' 天' : '已到期';
-        if (daysRemaining <= 0) elapsedText = Math.floor(totalDays) + ' 天';
-    } else {
-        remainingText = 'N/A';
-        elapsedText = 'N/A';
-        progressPercentText = 'N/A';
+        if (daysRemaining === 0) remainingText = '今天到期';
+        const registrationOffset = calcDaysRemaining(info.registrationDate);
+        if (registrationOffset !== null && daysRemaining > registrationOffset) {
+            const totalDays = daysRemaining - registrationOffset;
+            const elapsed = Math.min(totalDays, Math.max(0, -registrationOffset));
+            progressPercentage = elapsed / totalDays * 100;
+            progressPercentText = progressPercentage.toFixed(1) + '%';
+            elapsedText = elapsed + ' 天';
+        }
     }
 
-    const displayDomain = info.domain;
-    const displayAccount = info.registerAccount || 'N/A';
-    const systemName = info.system || 'N/A';
-    const registrarHTML = info.systemURL
-        ? `<a href="${info.systemURL}" target="_blank" title="点击直达">${systemName} <i class="fas fa-arrow-up-right-from-square registrar-link-icon"></i></a>`
+    const displayDomain = escapeHtml(info.domain);
+    const displayAccount = escapeHtml(info.registerAccount || 'N/A');
+    const systemName = escapeHtml(info.system || 'N/A');
+    const systemURL = sanitizeUrl(info.systemURL);
+    const registrarHTML = systemURL
+        ? `<a href="${escapeHtml(systemURL)}" target="_blank" rel="noopener noreferrer" title="点击直达">${systemName} <i class="fas fa-arrow-up-right-from-square registrar-link-icon"></i></a>`
         : systemName;
+    const mutedIcon = info.notifyEnabled === false
+        ? '<i class="fas fa-bell-slash muted-icon" title="到期提醒已关闭" aria-label="到期提醒已关闭"></i>' : '';
+    const syncButton = isPrimaryDomain(info.domain)
+        ? `<button class="card-action-icon whois-icon" data-domain="${displayDomain}" title="同步 WHOIS" aria-label="同步 WHOIS"><i class="fas fa-cloud-arrow-down"></i></button>` : '';
 
     const actionsHTML = `
         <div class="card-actions">
             <label class="card-check-wrap" title="选择此卡片">
-                <input type="checkbox" class="card-checkbox" data-domain="${info.domain}">
+                <input type="checkbox" class="card-checkbox" data-domain="${displayDomain}">
             </label>
             <div class="card-action-icons">
-                <i class="fas fa-copy card-action-icon copy-icon" data-domain="${info.domain}" title="克隆此卡片"></i>
-                <i class="fas fa-sync-alt card-action-icon renew-icon" data-domain="${info.domain}" title="续期"></i>
-                <i class="fas fa-edit card-action-icon edit-icon" data-domain="${info.domain}" title="编辑"></i>
-                <i class="fas fa-trash-alt card-action-icon delete-icon" data-domain="${info.domain}" title="删除"></i>
+                ${syncButton}
+                <i class="fas fa-copy card-action-icon copy-icon" data-domain="${displayDomain}" title="克隆此卡片"></i>
+                <i class="fas fa-sync-alt card-action-icon renew-icon" data-domain="${displayDomain}" title="续费"></i>
+                <i class="fas fa-edit card-action-icon edit-icon" data-domain="${displayDomain}" title="编辑"></i>
+                <i class="fas fa-trash-alt card-action-icon delete-icon" data-domain="${displayDomain}" title="删除"></i>
             </div>
         </div>`;
 
     return `
         <div class="domain-card" style="--status-color: ${statusColor};">
             <div class="card-header">
-                <span class="card-domain" data-domain="${info.domain}" title="点击复制域名">${displayDomain}</span>
+                <span class="card-domain" data-domain="${displayDomain}" title="点击复制域名">${displayDomain}</span>
+                ${mutedIcon}
                 <span class="card-status"><span class="status-dot"></span>${statusText}</span>
             </div>
 
             <div class="card-remain">
                 <span class="card-remain-value">${remainingText}</span>
-                <span class="card-remain-label">剩余</span>
+                ${daysRemaining > 0 ? '<span class="card-remain-label">剩余</span>' : ''}
             </div>
 
             <div class="card-info">
@@ -133,11 +131,11 @@ function createDomainCard(info) {
                 </div>
                 <div class="info-row">
                     <span class="info-label"><i class="fa fa-calendar-plus"></i> 注册</span>
-                    <span class="info-value">${info.registrationDate || 'N/A'}</span>
+                    <span class="info-value">${escapeHtml(info.registrationDate || 'N/A')}</span>
                 </div>
                 <div class="info-row">
                     <span class="info-label"><i class="fa fa-calendar-xmark"></i> 到期</span>
-                    <span class="info-value info-value-strong">${info.expirationDate || 'N/A'}</span>
+                    <span class="info-value info-value-strong">${escapeHtml(info.expirationDate || 'N/A')}</span>
                 </div>
             </div>
 
@@ -160,16 +158,16 @@ function createDomainCard(info) {
 function createCompactRow(info) {
     const { statusText, statusColor, daysRemaining } = getDomainStatus(info.expirationDate);
     let remainingText = 'N/A';
-    if (info.expirationDate) {
+    if (Number.isInteger(daysRemaining)) {
         remainingText = daysRemaining > 0 ? `${daysRemaining} 天` : '已到期';
     }
 
     return `
         <div class="compact-row" style="--status-color: ${statusColor};">
-            <span class="compact-domain" data-domain="${info.domain}" title="点击复制域名">${info.domain}</span>
+            <span class="compact-domain" data-domain="${escapeHtml(info.domain)}" title="点击复制域名">${escapeHtml(info.domain)}</span>
             <span class="compact-status"><span class="status-dot"></span>${statusText}</span>
             <span class="compact-remain">${remainingText}</span>
-            <span class="compact-date">${info.expirationDate || 'N/A'}</span>
+            <span class="compact-date">${escapeHtml(info.expirationDate || 'N/A')}</span>
         </div>`;
 }
 
@@ -231,6 +229,10 @@ function renderDomainCards() {
             navigator.clipboard.writeText(e.target.dataset.domain);
             showAlert(`已复制域名: ${e.target.dataset.domain}`);
         });
+    });
+
+    listEl.querySelectorAll('.whois-icon').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(button, '/api/whois/sync', { domain: button.dataset.domain }));
     });
 
     listEl.querySelectorAll('.edit-icon').forEach(el => {

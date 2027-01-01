@@ -24,7 +24,9 @@ const MODULES = [
 ];
 
 // 构建 JS 内容
-let combined = '';
+// Worker 与页面共用纯函数，内联的普通脚本无需模块导出语法。
+const shared = fs.readFileSync(path.join(__dirname, '../src/domain-utils.js'), 'utf-8');
+let combined = shared.replace(/^export /gm, '').trimEnd() + '\n\n';
 for (const file of MODULES) {
     const filePath = path.join(SRC_DIR, file);
     if (!fs.existsSync(filePath)) {

@@ -26,6 +26,15 @@ window.addEventListener('load', async () => {
     document.getElementById('addDomainBtn').addEventListener('click', () => openDomainForm());
     document.getElementById('exportDataBtn').addEventListener('click', exportData);
     document.getElementById('importDataBtn').addEventListener('click', importData);
+    document.getElementById('testNotifyBtn').addEventListener('click', event => {
+        runAdminAction(event.currentTarget, '/api/notify/test', { type: 'expiry' });
+    });
+    document.getElementById('checkNowBtn').addEventListener('click', event => {
+        runAdminAction(event.currentTarget, '/api/notify/check');
+    });
+    document.getElementById('syncWhoisBtn').addEventListener('click', event => {
+        runAdminAction(event.currentTarget, '/api/whois/sync', { scope: 'expiring' });
+    });
 
     // 全选按钮：勾选/取消当前页面所有可见卡片
     document.getElementById('selectAllBtn').addEventListener('click', () => {

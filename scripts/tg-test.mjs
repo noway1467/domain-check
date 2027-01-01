@@ -7,11 +7,12 @@
 //   2. node scripts/tg-test.mjs           发送一条模拟到期提醒
 //      node scripts/tg-test.mjs --chatid   只查询你的 chat id（TGID 可留空）
 //
-// 走的是 src/utils.js 里生产环境同一个 sendtgMessage，以及 src/cron.js 同样的消息模板。
+//      node scripts/tg-test.mjs --renewal  发送一条模拟续费确认
 
 import { readFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { sendtgMessage } from '../src/utils.js';
+import { sendtgMessageDetailed } from '../src/utils.js';
+import { buildTestMessage } from '../src/notify.js';
 
 const VARS_FILE = '.dev.vars';
 
@@ -57,11 +58,11 @@ function loadVars() {
 const vars = { ...loadVars(), ...process.env };
 const tgtoken = vars.TGTOKEN || vars.TG_BOT_TOKEN;
 const tgid = vars.TGID || vars.TG_CHAT_ID;
-const mask = (v) => (v ? `已设置 (${v.length} 字符, 末4位 …${v.slice(-4)})` : '缺失');
+const mask = value => value ? '已设置' : '缺失';
 
 console.log('配置检查:');
 console.log(`  TGTOKEN: ${mask(tgtoken)}`);
-console.log(`  TGID:    ${tgid ? tgid : '缺失'}`);
+console.log(`  TGID:    ${mask(tgid)}`);
 console.log('');
 
 if (!tgtoken) {
@@ -115,34 +116,10 @@ if (!tgid) {
     process.exit(1);
 }
 
-// 与 src/cron.js 中完全一致的消息模板
-const sample = {
-    domain: 'example.com',
-    expirationDate: '2026-09-15',
-    system: 'Cloudflare',
-    systemURL: 'https://dash.cloudflare.com',
-    registerAccount: 'admin@example.com',
-};
-const daysRemaining = 17;
-const message = `
-<b>🚨 域名到期提醒 🚨</b>
-====================
-🌐 域名: <code>${sample.domain}</code>
-♻️ 将在 <b>${daysRemaining}天</b> 后过期！
-📅 过期日期: ${sample.expirationDate}
-🔗 注册商: <a href="${sample.systemURL}">${sample.system}</a>
-👤 注册账号: <code>${sample.registerAccount}</code>
---------------------------
-<i>（这是一条测试消息）</i>`;
-
-console.log('\n发送测试消息…');
-const sent = await sendtgMessage(message, tgid, tgtoken);
-
-if (sent) {
-    console.log('✓ 发送成功，去 Telegram 看一下有没有收到。');
-    console.log('  收到了说明 TGID/TGTOKEN 正确，把这两个值配到 CF Worker 或 GitHub Secrets 即可。');
-} else {
-    console.error('✗ 发送失败，具体原因看上面的日志。');
-    console.error('  最常见原因: chat id 填错，或还没跟 bot 建立过对话。');
+const type = process.argv.includes('--renewal') ? 'renewal' : 'expiry';
+const result = await sendtgMessageDetailed(buildTestMessage(type), tgid, tgtoken);
+if (!result.ok) {
+    console.error('发送测试消息失败', result.error);
     process.exit(1);
 }
+console.log('测试消息发送成功');

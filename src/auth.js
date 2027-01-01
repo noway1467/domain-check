@@ -1,25 +1,54 @@
 // src/auth.js
 
-import { getConfig } from './utils.js';
+import { escapeCssUrl, escapeHTML, getConfig } from './utils.js';
 import {
     getClientIP, checkLoginLock, recordLoginFailure, clearLoginFailures, formatRemaining,
 } from './ratelimit.js';
 
-// 认证逻辑
+const encoder = new TextEncoder();
+const TOKEN_TTL = 7 * 86400;
+
+export async function constantTimeEqual(left, right) {
+    const digest = value => crypto.subtle.digest('SHA-256', encoder.encode(value));
+    const [a, b] = await Promise.all([digest(left), digest(right)]);
+    if (crypto.subtle.timingSafeEqual) return crypto.subtle.timingSafeEqual(a, b);
+    // Node 的 Web Crypto 没有 Workers 的 timingSafeEqual 扩展。
+    const bytesA = new Uint8Array(a);
+    const bytesB = new Uint8Array(b);
+    let difference = 0;
+    for (let i = 0; i < bytesA.length; i++) difference |= bytesA[i] ^ bytesB[i];
+    return difference === 0;
+}
+
+async function authKey(password) {
+    const key = await crypto.subtle.digest('SHA-256', encoder.encode(`domain-check:auth:${password}`));
+    return crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+
+export async function createAuthToken(password, ttlSeconds = TOKEN_TTL) {
+    const payload = `v1.${Math.floor(Date.now() / 1000) + ttlSeconds}`;
+    const signature = await crypto.subtle.sign('HMAC', await authKey(password), encoder.encode(payload));
+    const hex = Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('');
+    return `${payload}.${hex}`;
+}
+
+export async function verifyAuthToken(token, password) {
+    const match = /^v1\.(\d+)\.([0-9a-f]{64})$/.exec(token);
+    if (!match || Number(match[1]) <= Math.floor(Date.now() / 1000)) return false;
+    const signature = Uint8Array.from(match[2].match(/../g), hex => parseInt(hex, 16));
+    return crypto.subtle.verify('HMAC', await authKey(password), signature, encoder.encode(`v1.${match[1]}`));
+}
+
+export function authCookie(request, token) {
+    const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+    return `auth=${token}; Max-Age=${token ? TOKEN_TTL : 0}; HttpOnly; Path=/; SameSite=Lax${secure}`;
+}
+
 export async function authenticate(request, env) {
     const config = getConfig(env);
     const cookie = request.headers.get('Cookie') || '';
     const match = cookie.match(/(?:^|;)\s*auth=([^;]*)/);
-    let authToken = null;
-    if (match) {
-        try {
-            authToken = decodeURIComponent(match[1]);
-        } catch {
-            authToken = null;
-        }
-    }
-    const isAuthenticated = authToken === config.password;
-    if (isAuthenticated) return null;
+    if (match && await verifyAuthToken(match[1], config.password)) return null;
 
     return Response.redirect(new URL('/login', request.url), 302);
 }
@@ -55,13 +84,12 @@ export async function handleLogin(request, env, redirectPath = '/') {
             return new Response('Bad Request', { status: 400 });
         }
 
-        if (password === config.password) {
+        if (typeof password === 'string' && await constantTimeEqual(password, config.password)) {
             await clearLoginFailures(env, ip);
-            const expires = new Date();
-            expires.setDate(expires.getDate() + 7);
+            const token = await createAuthToken(config.password);
             const headers = new Headers();
             headers.set('Location', redirectPath);
-            headers.set('Set-Cookie', `auth=${encodeURIComponent(password)}; Expires=${expires.toUTCString()}; HttpOnly; Path=/; Secure; SameSite=Lax`);
+            headers.set('Set-Cookie', authCookie(request, token));
             return new Response(null, { status: 302, headers });
         }
 
@@ -92,8 +120,8 @@ export function generateLoginPage({
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>登录 - ${siteName}</title>
-      <link rel="icon" href="${siteIcon}" type="image/png">
+      <title>登录 - ${escapeHTML(siteName)}</title>
+      <link rel="icon" href="${escapeHTML(siteIcon)}" type="image/png">
       <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
       <style>
         * { box-sizing: border-box; }
@@ -106,7 +134,7 @@ export function generateLoginPage({
           font-family: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", -apple-system, "Segoe UI", Arial, sans-serif;
           -webkit-font-smoothing: antialiased;
           background-color: #f1f5f9;
-          background-image: url('${bgimgURL}');
+          background-image: url('${escapeCssUrl(bgimgURL)}');
           background-size: cover;
           background-position: center;
           display: flex;
@@ -154,7 +182,7 @@ export function generateLoginPage({
           width: 80px;
           height: 80px;
           margin: 0 auto 15px;
-          background-image: url('${siteIcon}');
+          background-image: url('${escapeCssUrl(siteIcon)}');
           background-size: contain;
           background-repeat: no-repeat;
           background-position: center;
@@ -274,7 +302,7 @@ export function generateLoginPage({
     </head>
     <body>
       <div class="login-container">
-        <h1>${siteName}</h1>
+        <h1>${escapeHTML(siteName)}</h1>
         <form id="loginForm" action="/login" method="POST">
           <div class="input-group">
             <label for="password">访问密码</label>

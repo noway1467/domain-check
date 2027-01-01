@@ -1,114 +1,49 @@
 # 域名到期监控系统
 
-基于 Cloudflare Worker 和 Worker KV 构建的域名到期监控仪表盘，支持自动 WHOIS 查询（含 RDAP 回退）、分组管理、到期提醒等功能。
+基于 Cloudflare Workers 和 KV 的域名管理工具。管理页支持添加、克隆、编辑、分组、搜索、排序、批量删除和 JSON 导入导出，可在信息卡与极简列表间切换。一级域名可通过 ip.sb 查询注册信息，查询失败时自动使用 RDAP。
 
-- 界面预览
+## 使用管理页
 
-<img width="1894" height="879" alt="image" src="https://b2qq.24811213.xyz/2025-11/1763455544-image.webp" />
+1. 访问站点，登录后进入 `/admin`。登录 Cookie 使用 HMAC-SHA256 签名，有效期 7 天。升级签名机制或修改密码后需重新登录。退出时清除 Cookie 并跳转到 `/login`。
+2. 点击「添加」录入域名。一级域名可留空到期日自动查询，子域名需手动填写。支持 `example.com.cn`、`foo.eu.org` 等常见多段后缀及 Punycode 域名。
+3. 卡片中的「续费」按现有到期日增加年数或月数，目标月份没有对应日期时取月末。此操作只修改监控记录，实际购买和付款需在注册商处完成。
+4. 「同步 WHOIS」批量查询最多 10 个临期或近期过期的一级域名，卡片云下载图标可单独同步。仅在注册局到期日晚于本地记录时更新，并发送续费确认。
+5. 「测试通知」推送一条示例消息。「立即检查」会先尝试同步最多 5 个临期或近期过期的一级域名，再汇总所有已过期和阈值内的域名，允许同日重复发送。
 
-## 功能特性
+「开启到期提醒」默认勾选，关闭后卡片显示静音图标，定时任务和立即检查均跳过该域名。手动续费弹窗可独立选择「续费后发送 TG 通知」。导入 JSON 会替换域名列表，旧版 `DOMAIN_LIST` 在读取列表时自动迁移到 `domain:<域名>`，缺省的 `notifyEnabled` 按开启处理。
 
-- 🔒 **管理员访问**：所有域名数据和管理操作仅在通过密码验证的 `/admin` 页面提供
-- ✅ **域名管理**：支持一级和二级域名的添加、编辑、删除、克隆
-- ✅ **批量操作**：复选框多选、全选、批量删除
-- 🔍 **WHOIS 自动查询**：一级域名自动获取注册和到期信息（主源 ip.sb + 备用 RDAP）
-- 📊 **可视化仪表盘**：域名状态概览、进度条、分组展示
-- 📋 **双视图切换**：信息卡视图，或只看域名/状态/剩余/到期的极简列表，选择自动记住
-- 🔐 **密码保护**：Cookie 鉴权，7 天有效期，登录失败阶梯限流
-- 💾 **KV 存储**：每个域名独立 key 存储，无并发竞态
-- 💾 **数据备份**：支持数据的导出和导入
-- 📱 **Telegram 通知**：定时检查并推送即将到期提醒
-- 🎨 **响应式设计**：支持移动端和桌面端访问
-- 🖼️ **精美模态框**：替换浏览器原生 alert/confirm，毛玻璃效果
+## 部署到 Cloudflare Workers
 
-## 🆕 更新日志
+在 Cloudflare 创建 KV 命名空间，记录 ID。进入 GitHub 仓库的 **Settings → Secrets and variables → Actions**，按下表配置。
 
-### 2025-07-04
-- ✨ **新增续期功能**：域名卡片新增「续期」按钮，支持年/月续费，自动更新到期时间并记录续费周期
-- 💎 **全面毛玻璃化**：所有模态框（编辑弹窗、续费弹窗、消息弹窗）统一半透明毛玻璃效果，降低透明度
-- 🏷️ **分组标签系统**：域名卡片分组显示为彩色标签；编辑弹窗分组改为标签选择器（下拉选择+自定义输入+空格添加+标签删除）
-- 🔽 **智能下拉选择**：注册商名称、注册商地址、注册账号 增加基于已有数据的自动补全下拉选择器
-- 🔧 其他 UI 细节优化：卡片间距、标签间距、续费弹窗布局等
+| 位置 | 名称 | 用途 |
+| --- | --- | --- |
+| Secrets | `CF_API_TOKEN`、`CF_KV_ID` | 具备 Workers 和 KV 权限的 API 令牌、KV 命名空间 ID |
+| Secrets | `PASSWORD` | 管理页密码。生产环境请设为强密码，缺省沿用旧版默认值 `123123` |
+| Secrets | `TGID`、`TGTOKEN` | Telegram 接收会话 ID 和 Bot Token，发送通知时两项均需配置 |
+| Secrets | `TG_WEBHOOK_SECRET` | 可选，启用 Bot 命令和按钮时使用的随机密钥，限 1 至 256 位英文字母、数字、下划线和连字符 |
+| Variables | `CF_ACCOUNT_ID` | Cloudflare 账户 ID |
+| Variables | `CF_CRONS` | UTC Cron 表达式，默认 `0 1,13 * * *`，即北京时间 09:00 和 21:00 |
+| Variables | `DAYS` | 提前提醒天数，正整数，默认 30。管理页使用同一阈值 |
+| Variables | `EXPIRED_NOTIFY_DAYS` | 过期后提醒窗口，非负整数，默认 7，填 0 表示只提醒至到期当天 |
+| Variables | `NOTIFY_MODE` | `schedule` 按节点提醒，`daily` 在窗口内每天提醒一次 |
+| Variables | `NOTIFY_SCHEDULE` | 可选，英文逗号分隔的整数节点，负数代表过期天数 |
 
-## 路由架构
+在 **Actions → 自动部署到 CF Worker → Run workflow** 启动部署。工作流替换 `wrangler.toml` 中的 KV 和 Cron 占位符，并把已配置的 Worker 密钥和普通变量分别传给 Wrangler。也可在 Worker 设置中配置 `SITENAME`、`ICON`、`BGIMG`、`MAX_LOGIN_ATTEMPTS` 和 `LOCKOUT_MINUTES`。Telegram 兼容旧变量 `TG_CHAT_ID` 和 `TG_BOT_TOKEN`。
 
-| 路径 | 权限 | 说明 |
-|------|------|------|
-| `/` | 🔒 需密码 | 重定向到管理员页面 |
-| `/admin` | 🔒 需密码 | 完整管理页面，显示完整域名和所有操作 |
+## Telegram 提醒和 Bot
 
-| `/login` | 🔓 公开 | 登录页，成功后跳转 `/admin` |
-| `/logout` | 🔓 公开 | 跳转回首页，不删除 Cookie |
-| `/api/domains` | 🔒 全部需鉴权 | 域名 CRUD API |
-| `/api/whois/<domain>` | 🔒 需密码 | WHOIS 查询 |
-| `/api/config` | ❌ 已移除 | 不再提供公开配置接口 |
-| `/cron` | ❌ 已移除 | 仅由 Cloudflare Cron Trigger 调用 |
+日期按北京时间切换。默认节点为 `30,14,7,5,3,2,1,0,-1,-3,-7`，自定义节点替换默认列表。系统纳入 `DAYS` 本身，并过滤超过提前和过期窗口的节点。每日模式和阶梯模式都只在 Telegram 成功接收汇总后写入 `notify_log:<日期>`，保存 48 小时。同一天，剩余天数相同的域名只自动提醒一次。KV 采用最终一致性，短时间内并发执行时仍可能重复。
 
-## 管理页 `/admin` 特性
+定时任务先同步最多 5 个开启提醒且处在窗口内的一级域名。发现续费时，更新记录、推送确认并按新日期重新筛选。消息只使用域名、到期日、注册商名称及状态或续费信息。账号和后台地址仅供管理页使用。
 
-- 域名卡片右上角复选框，支持多选
-- 「全选」按钮切换勾选/取消当前页所有卡片
-- 「删除」删除所有勾选的域名
-- 「克隆」按钮：以该卡片信息预填充添加表单（域名留空），快速添加同注册商域名
-- 「导出」「导入」备份域名数据
-- 「退出」跳回首页（Cookie 保留 7 天，下次直接进入）
+配置 `TG_WEBHOOK_SECRET` 并部署后，在已登录的 HTTPS 管理页浏览器控制台执行以下代码注册当前站点的 Webhook。
 
-## KV 存储说明
+```js
+await fetch('/api/telegram/webhook-setup', { method: 'POST' }).then(response => response.json())
+```
 
-- 每个域名存储为独立 key：`domain:<域名>`
-- 旧版单一 key (`DOMAIN_LIST`) 数据在首次访问时**自动迁移**到新格式
-- 添加/删除/编辑均为原子操作，无读写竞态
-
-## 部署平台：Cloudflare Workers
-
-> [!TIP]
-> 放弃在CF网页管理后台直接链接仓库部署的方式  
-> 此对于kv空间绑定和定时触发器的设置完全依赖于 wrangler.toml  
-> 如果 wrangler.toml 没有进行配置，则项目在重新部署后会丢失参数，导致kv空间绑定以及定时器丢失  
-> 这是CF worker 链接仓库部署一直以来的bug  
-> **因此，项目部署方式改为 github action，以确保相关参数配置持久化**  
-
-### 前置条件
-- 先给把本项目点个⭐，再 Fork，[点击直达](https://github.com/yutian81/domain-check/fork)
-- 在 [Cloudflare](https://dash.cloudflare.com) 创建一个 KV 空间，名称随意，例如：`DOMAIN_KV`
-- 创建完KV后，KV名称右侧有一串字符，就是KV的ID值，保存下来备用
-
-### 设置仓库 action
-
-- 点开仓库 `settings` → `Secrets and variables` → `Actions`
-- 设置如下 `secrets`:
-  - **CF_API_TOKEN**: 必须，需要 worker 和 kv 权限
-  - **CF_KV_ID**: 必须，创建KV得到的ID值
-  - **PASSWORD**: 必须，访问管理页的强密码；未设置时部署会使用不安全的默认密码 `123123`
-  - **TGID**: 可选，tg机器人ID，用于发送tg通知
-  - **TGTOKEN**: 可选，tg机器人token，用于发送tg通知
-- 转到 `variables` 选项卡，设置以下变量:
-  - **CF_ACCOUNT_ID**: 必须，CF的账户ID，**是ID不是邮箱账号**
-  - **CF_CRONS**: 可选，用于定时检查域名到期情况以发送tg通知
-
-### 运行 action
-
-- 点击仓库 `actions` → `all workerflows` → `自动部署到 CF worker`
-- 点击 `run workflow`
-- 等待 action 运行，查看运行日志，点击输出的 `worker 管理后台` 链接
-
-### 设置 CF worker
-
-- 进入 CF worker管理后台，给项目绑定一个自定义域名
-- 在 worker 的环境变量中，还可设置以下可选变量
-
-| 变量名 | 说明 | 默认值/示例值 | 必填 |
-|--------|------|--------|------|
-| `DAYS` | 到期提醒天数 | `30` | ❌ |
-| `SITENAME` | 网站名称 | `域名到期监控` | ❌ |
-| `ICON` | 网站图标 | `https://example.com/icon.png` | ❌ |
-| `BGIMG` | 背景图片 | `https://example.com/bg.png` | ❌ |
-| `TGID` | tg 机器人 chat id，留空则不发通知 | `123456789` | ❌ |
-| `TGTOKEN` | tg 机器人 token，留空则不发通知 | `123:ABC...` | ❌ |
-| `MAX_LOGIN_ATTEMPTS` | 密码错误几次后锁定该 IP | `5` | ❌ |
-| `LOCKOUT_MINUTES` | 锁定时长上限（分钟），阶梯锁定的最后一级 | `60` | ❌ |
-
-> `TGID` 与 `TGTOKEN` 必须同时设置，缺一个就不会推送。
+Bot 只处理 `TGID` 指定会话中的消息。配置群聊时，能在该群中向 Bot 发送命令的成员均可操作监控记录。发送 `/help` 查看命令，使用 `/list`、`/expiring` 和 `/check` 查看或检查到期情况。`/renew example.com 1y` 更新一年，`6m` 表示六个月。`/mute example.com` 关闭提醒，`/unmute example.com` 恢复。配置 Webhook 后，1 至 5 个域名的汇总按消息顺序附带续费和停提醒按钮，超出 Telegram 回调长度限制时仅发送汇总。
 
 ## 登录保护
 
@@ -172,50 +107,14 @@ Worker 内置限流的请求**仍然会打到 Worker**，消耗请求配额。�
 
 配 **Block** 动作放进 WAF custom rules，这样连登录页都打不开，比任何限流都彻底。
 
-## 测试 TG 通知
+## 本地开发
 
-部署前可在本地验证通知能否真实送达：
+使用 Node.js 24 和 npm。执行 `npm ci` 安装依赖。将 `.dev.vars.example` 复制为 `.dev.vars` 并填写本地配置。使用 Wrangler 时复制 `wrangler.toml` 为 `wrangler.local.toml`，替换 KV ID 和 Cron 占位符后运行 `npx wrangler dev --config wrangler.local.toml`。
 
-```bash
-cp .dev.vars.example .dev.vars   # 已在 .gitignore 中，不会被提交
-# 编辑 .dev.vars 填入 TGTOKEN
-
-npm run tg:chatid   # 查询 chat id（需先给 bot 发过一句话）
-# 把查到的 id 填进 .dev.vars 的 TGID
-
-npm run tg:test     # 发送一条模拟到期提醒
-```
-
-用的是生产环境同一个 `sendtgMessage` 与 `src/cron.js` 的消息模板，收到的样式即真实通知样式。
-
-脚本会自动识别 `HTTPS_PROXY` 等代理变量（Node 24+），国内环境无需额外配置。
-
-## 前端开发
-
-前端代码模块化在 `frontend/src/` 目录下：
-
-```
-frontend/
-├── build.js        ← 构建脚本
-├── index.js        ← HTML 模板
-├── style.js        ← CSS 样式
-├── script.js       ← 构建产物（不手动编辑）
-└── src/
-    ├── 00-config.js   — 常量和全局状态
-    ├── 01-utils.js    — 工具函数（含脱敏函数）
-    ├── 07-modal.js    — 自定义模态框
-    ├── 02-api.js      — 数据操作
-    ├── 03-ui.js       — 渲染函数
-    ├── 04-form.js     — 表单逻辑
-    ├── 05-filters.js  — 筛选搜索
-    └── 06-init.js     — 初始化事件绑定
-```
-
-修改后运行 `node frontend/build.js` 重新生成 `script.js`。
-
-## 本项目 API 接口
-
-https://github.com/yutian81/domain-check/blob/main/API.md
+- `npm run tg:chatid` 查询会话 ID。先给 Bot 发消息，在注册 Webhook 前使用此命令。
+- `npm run tg:test` 和 `npm run tg:test:renewal` 分别发送示例到期提醒和续费确认。脚本使用生产通知模板，支持 Node.js 24 的环境变量代理。
+- 修改 `frontend/src/` 或共用日期和域名规则 `src/domain-utils.js` 后，执行 `npm run build:frontend` 生成 `frontend/script.js`。HTML 与 CSS 模板分别位于 `frontend/index.js` 和 `frontend/style.js`。
+- `npm test` 运行单元测试。接口用法见 [API 文档](API.md)。
 
 ---
 

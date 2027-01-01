@@ -128,6 +128,8 @@ button { font-family: inherit; }
 }
 .action-btn:focus-visible { outline: none; box-shadow: var(--ring); }
 .action-btn i { font-size: 0.85rem; }
+.action-btn:disabled, .card-action-icon:disabled, .toast-btn:disabled { cursor: wait; opacity: 0.65; }
+.notify-actions .action-btn { white-space: nowrap; padding: 0 12px; }
 
 .ghost-btn {
     background-color: transparent;
@@ -247,10 +249,12 @@ button { font-family: inherit; }
 .tabs-container {
     display: flex;
     flex-wrap: wrap;
+    min-width: 0;
     gap: 6px;
 }
 .tab-btn {
-    height: 34px;
+    min-height: 34px;
+    overflow-wrap: anywhere;
     padding: 0 14px;
     background-color: transparent;
     cursor: pointer;
@@ -362,6 +366,7 @@ button { font-family: inherit; }
     transition: color 0.15s ease;
 }
 .card-domain:hover { color: var(--primary); }
+.muted-icon { margin: 5px auto 0 0; font-size: 0.8rem; color: var(--text-secondary); }
 .card-domain-masked {
     font-size: 1.05rem;
     font-weight: 600;
@@ -420,7 +425,8 @@ button { font-family: inherit; }
     font-weight: 500;
     line-height: 1.5;
     background-color: var(--primary-soft);
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    max-width: 100%;
 }
 .group-tag.tag-ungrouped {
     background-color: #f1f5f9;
@@ -428,6 +434,7 @@ button { font-family: inherit; }
 }
 .group-tags-container {
     display: inline-flex;
+    max-width: 100%;
     flex-wrap: wrap;
     gap: 4px;
 }
@@ -543,6 +550,8 @@ button { font-family: inherit; }
     flex-shrink: 0;
 }
 .edit-icon:hover { color: var(--primary); background-color: var(--primary-soft); }
+.whois-icon { border: none; background: transparent; }
+.whois-icon:hover { color: var(--primary); background-color: var(--primary-soft); }
 .renew-icon:hover { color: #059669; background-color: #ecfdf5; }
 .delete-icon:hover { color: var(--danger); background-color: #fef2f2; }
 .copy-icon:hover { color: #7c3aed; background-color: #f5f3ff; }
@@ -867,6 +876,7 @@ button { font-family: inherit; }
     z-index: 10;
 }
 .autocomplete-dropdown-item {
+    overflow-wrap: anywhere;
     padding: 7px 10px;
     border-radius: 6px;
     cursor: pointer;
@@ -939,6 +949,8 @@ button { font-family: inherit; }
     align-items: center;
 }
 .toast-card {
+    max-height: 92vh;
+    overflow-y: auto;
     background: var(--surface-solid);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
@@ -1009,7 +1021,18 @@ button { font-family: inherit; }
     color: #334155;
 }
 .renew-line:last-child { margin-bottom: 20px; }
-.renew-line #renewDomainName { font-weight: 600; color: var(--text-color); }
+.renew-line #renewDomainName { font-weight: 600; color: var(--text-color); overflow-wrap: anywhere; }
+.notify-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+}
+.notify-option input { margin: 0; width: 16px; height: 16px; accent-color: var(--primary); }
+.toast-card .notify-option { justify-content: center; margin-bottom: 20px; }
 .renew-line input[type="number"],
 .renew-line select {
     height: 40px;
@@ -1037,9 +1060,11 @@ button { font-family: inherit; }
     .header { padding-top: 18px; gap: 14px; }
     .header h1 { font-size: 1.25rem; }
     .header h1 i { width: 34px; height: 34px; font-size: 0.95rem; }
-    .action-buttons { width: 100%; }
-    .action-buttons .add-btn { flex: 1 1 200px; }
-    .btn-group { flex: 1 1 40%; }
+    .action-buttons { width: 100%; gap: 8px; }
+    .action-buttons .add-btn { flex: 1 1 75%; }
+    .action-buttons .logout-btn { order: 1; }
+    .btn-group { flex: 1 1 40%; order: 2; }
+    .notify-actions { flex-basis: 100%; }
     .btn-group .ghost-btn { flex: 1; padding: 0 8px; white-space: nowrap; }
 
     .summary-container { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 14px 0; }
@@ -1066,5 +1091,9 @@ button { font-family: inherit; }
 
     .modal-content { margin: 4vh auto; padding: 20px 18px 16px; }
     .toast-card { padding: 22px 18px 18px; }
+}
+@media (max-width: 420px) {
+    .action-buttons .ghost-btn { padding: 0 4px; gap: 4px; }
+    .action-buttons .ghost-btn i:not(.fa-spinner) { display: none; }
 }
 `;

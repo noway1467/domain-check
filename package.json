@@ -5,7 +5,9 @@
   "main": "src/index.js",
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "build:frontend": "node frontend/build.js",
     "tg:test": "node scripts/tg-test.mjs",
+    "tg:test:renewal": "node scripts/tg-test.mjs --renewal",
     "tg:chatid": "node scripts/tg-test.mjs --chatid"
   },
   "repository": {

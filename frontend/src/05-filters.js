@@ -41,11 +41,7 @@ function applyFiltersAndSearch() {
     currentFilteredDomains = domainsForSummary.filter(domain => {
         const { statusText } = getDomainStatus(domain.expirationDate);
         if (currentStatusFilter === '' || currentStatusFilter === '全部') { return true; }
-        if (currentStatusFilter === '正常') {
-            return (statusText === '正常' || statusText === '将到期');
-        } else {
-            return (statusText === currentStatusFilter);
-        }
+        return statusText === currentStatusFilter;
     });
 
     renderDomainCards();

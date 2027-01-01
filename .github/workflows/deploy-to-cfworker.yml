@@ -15,8 +15,13 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PASSWORD: ${{ secrets.PASSWORD }}
-      TGID: ${{ secrets.TGID}}
-      TGTOKEN: ${{ secrets.TGTOKEN}}
+      TGID: ${{ secrets.TGID }}
+      TGTOKEN: ${{ secrets.TGTOKEN }}
+      TG_WEBHOOK_SECRET: ${{ secrets.TG_WEBHOOK_SECRET }}
+      DAYS: ${{ vars.DAYS }}
+      NOTIFY_MODE: ${{ vars.NOTIFY_MODE }}
+      NOTIFY_SCHEDULE: ${{ vars.NOTIFY_SCHEDULE }}
+      EXPIRED_NOTIFY_DAYS: ${{ vars.EXPIRED_NOTIFY_DAYS }}
       CF_KV_ID: ${{ secrets.CF_KV_ID }}
       CF_CRONS: ${{ vars.CF_CRONS || '0 1,13 * * *' }}
 
@@ -27,10 +32,7 @@ jobs:
       - name: 🛠️ 安装 Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
-
-      - name: 🆙 更新并安装最新 Wrangler
-        run: npm install -g wrangler@latest
+          node-version: '24'
 
       - name: 🔄 替换 wrangler.toml 中的变量
         id: config_setup
@@ -42,34 +44,29 @@ jobs:
           WORKER_NAME=$(grep '^name =' wrangler.toml | awk -F '"' '{print $2}')
           [ -n "$WORKER_NAME" ] || { echo "🔴 错误: 未能在 wrangler.toml 中找到 'name' 字段"; exit 1; }
 
-          echo -e "\n🎉 项目配置信息如下:"
-          echo "-------------------"
-          cat wrangler.toml
-          echo "-------------------"
           echo "worker_name=$WORKER_NAME" >> $GITHUB_OUTPUT
 
       - name: ⚙️ 动态配置 Worker 环境变量
         id: dynamic_vars
         run: |
-          VARS=""
-          [ -n "$PASSWORD" ] && VARS+="PASSWORD"$'\n' || echo "⚠️ 警告: PASSWORD 变量未设置，默认为 123123"
-          [ -n "$TGID" ] && [ -n "$TGTOKEN" ] && VARS+="TGID"$'\n'"TGTOKEN"$'\n' || echo "⚠️ 警告: TG 变量未设置，无法执行 TG 通知"
-          printf 'vars_list<<EOF\n%sEOF\n' "$VARS" >>"$GITHUB_OUTPUT"
-
-          if [ -n "$VARS" ]; then
-            printf 'vars_list<<EOF\n%sEOF\n' "$VARS" >>"$GITHUB_OUTPUT"
-            echo -e "\n✅ 传递给 Wrangler 的环境变量名:"
-            printf '%s' "$VARS"
-          else
-            echo -e "\n⚠️ 没有需要传递的变量名"
-            printf 'vars_list=\n' >>"$GITHUB_OUTPUT"
-          fi
+          write_names() {
+            local output="$1" name
+            shift
+            echo "$output<<EOF"
+            for name in "$@"; do
+              if [[ -n "${!name}" ]]; then echo "$name"; fi
+            done
+            echo 'EOF'
+          }
+          write_names secrets_list PASSWORD TGID TGTOKEN TG_WEBHOOK_SECRET >> "$GITHUB_OUTPUT"
+          write_names vars_list DAYS NOTIFY_MODE NOTIFY_SCHEDULE EXPIRED_NOTIFY_DAYS >> "$GITHUB_OUTPUT"
 
       - name: 🚀 部署到 CF Worker
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CF_API_TOKEN }}
           accountId: ${{ vars.CF_ACCOUNT_ID }}
+          secrets: ${{ steps.dynamic_vars.outputs.secrets_list }}
           vars: ${{ steps.dynamic_vars.outputs.vars_list }}
 
       - name: ✨ 输出 Worker 管理后台

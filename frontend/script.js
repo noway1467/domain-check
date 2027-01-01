@@ -1,4 +1,55 @@
 export const HTML_JS = `
+// 管理页构建时也会引入本文件，日期和后缀规则由两端共用。
+const MULTI_PART_SUFFIXES = new Set([
+    'com.cn', 'net.cn', 'org.cn', 'gov.cn', 'edu.cn', 'ac.cn', 'co.uk', 'org.uk',
+    'ac.uk', 'me.uk', 'co.jp', 'ne.jp', 'or.jp', 'com.hk', 'edu.hk', 'gov.hk',
+    'com.tw', 'org.tw', 'idv.tw', 'com.au', 'net.au', 'org.au', 'co.nz', 'eu.org',
+    'com.br', 'co.kr', 'com.sg', 'com.my', 'co.in', 'com.tr',
+]);
+
+function isPrimaryDomain(domain) {
+    const parts = domain.toLowerCase().split('.');
+    const suffix = parts.slice(-2).join('.');
+    return parts.every(Boolean) && parts.length === (MULTI_PART_SUFFIXES.has(suffix) ? 3 : 2);
+}
+
+function getBeijingTodayYMD(now = new Date()) {
+    return new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 10);
+}
+
+function getBeijingTodayUTC(now = new Date()) {
+    // 只比较日历日期，让当天和到期日都以 UTC 零点为计算原点。
+    return Date.parse(getBeijingTodayYMD(now));
+}
+
+function normalizeDateYMD(dateStr) {
+    if (typeof dateStr !== 'string') return null;
+    const value = dateStr.trim();
+    if (!/^\\d{4}-\\d{2}-\\d{2}(?:T\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?$/i.test(value)) return null;
+    if (!Number.isFinite(Date.parse(value))) return null;
+    // 保留注册局给出的日历日，拒绝会被 Date 自动滚到下个月的日期。
+    const ymd = value.slice(0, 10);
+    return new Date(ymd).toISOString().slice(0, 10) === ymd ? ymd : null;
+}
+
+function calcDaysRemaining(expirationDateStr, now = new Date()) {
+    const ymd = normalizeDateYMD(expirationDateStr);
+    return ymd ? (Date.parse(ymd) - getBeijingTodayUTC(now)) / 86400000 : null;
+}
+
+function addDurationToYMD(ymdStr, duration, unit) {
+    const ymd = normalizeDateYMD(ymdStr);
+    if (!ymd || !Number.isSafeInteger(duration) || duration < 1 || !['year', 'month'].includes(unit)) return null;
+    const date = new Date(ymd);
+    const day = date.getUTCDate();
+    const months = unit === 'year' ? duration * 12 : duration;
+    // 目标月的下一月第 0 天即目标月最后一天。
+    date.setUTCMonth(date.getUTCMonth() + months + 1, 0);
+    if (!Number.isFinite(date.getTime()) || date.getUTCFullYear() > 9999) return null;
+    date.setUTCDate(Math.min(day, date.getUTCDate()));
+    return date.toISOString().slice(0, 10);
+}
+
 // 00-config.js — 常量和全局变量
 
 const DOMAINS_API = '/api/domains';
@@ -11,7 +62,7 @@ let currentPage = 1; // 默认显示第一页
 let currentGroup = '全部'; // 默认激活的分组
 let currentSearchTerm = ''; // 搜索框默认为空
 let currentStatusFilter = ''; // 概览信息卡默认为空
-let globalConfig = { daysThreshold: 30 }; // 默认30天内为将到期
+const globalConfig = { daysThreshold: window.__APP_CONFIG__?.days ?? 30 };
 let lastOperatedDomain = null; // 存储最近操作的域名，用于临时置顶
 const VIEW_STORAGE_KEY = 'domainViewMode';
 // 视图模式：card=信息卡，compact=极简列表（只看域名/状态/剩余/到期）
@@ -24,71 +75,45 @@ let currentSortMode = 'status';
 
 // 01-utils.js — 工具函数
 
-// 格式化日期为 YYYY-MM-DD
-function formatDate(date) {
-    const d = new Date(date);
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    const year = d.getFullYear();
-    return [year, month, day].join('-');
+function escapeHtml(value) {
+    return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-// 简单的域名格式验证
+function sanitizeUrl(value) {
+    try {
+        const url = new URL(value);
+        return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+    } catch {
+        return '';
+    }
+}
+
 function isValidDomainFormat(domain) {
-    const domainRegex = /^(?!-)(?!.*--)([a-zA-Z0-9-]{1,63}\\.)+[a-zA-Z]{2,}$/;
-    return domainRegex.test(domain.toLowerCase());
+    const labels = domain.split('.');
+    const suffix = labels.at(-1);
+    return domain.length <= 253 && labels.length > 1 && /^(?:[a-z]{2,}|xn--[a-z0-9-]+)$/i.test(suffix)
+        && labels.every(label => /^[a-z\\d](?:[a-z\\d-]{0,61}[a-z\\d])?$/i.test(label));
 }
 
-// 判断是一级域名还是二级域名
 function getDomainLevel(domain) {
-    const parts = domain.split('.');
-    if (parts.length <= 2) return '一级域名';
-    return '二级域名';
-}
-function isPrimaryDomain(domain) {
-    return getDomainLevel(domain) === '一级域名';
+    return isPrimaryDomain(domain) ? '一级域名' : '二级域名';
 }
 
-// 自动计算域名到期日期
 function calculateExpirationDate() {
-    const registrationDateEl = document.getElementById('registrationDate');
-    const renewalPeriodEl = document.getElementById('renewalPeriod');
-    const renewalUnitEl = document.getElementById('renewalUnit');
-    const expirationDateEl = document.getElementById('expirationDate');
-    const regDateStr = registrationDateEl.value;
-    const period = parseInt(renewalPeriodEl.value);
-    const unit = renewalUnitEl.value;
-
-    // 只有注册日期、续费周期数值和单位都有效时才计算
-    if (regDateStr && period > 0 && unit) {
-        const regDate = new Date(regDateStr);
-        let calculatedExpirationDate = new Date(regDateStr);
-
-        if (unit === 'year') {
-            calculatedExpirationDate.setFullYear(regDate.getFullYear() + period);
-        } else if (unit === 'month') {
-            calculatedExpirationDate.setMonth(regDate.getMonth() + period);
-        }
-        // 格式化日期为 YYYY-MM-DD
-        expirationDateEl.value = formatDate(calculatedExpirationDate);
-    }
+    const date = document.getElementById('registrationDate').value;
+    const period = Number(document.getElementById('renewalPeriod').value);
+    const unit = document.getElementById('renewalUnit').value;
+    const expiration = addDurationToYMD(date, period, unit);
+    if (expiration) document.getElementById('expirationDate').value = expiration;
 }
 
-// 获取域名状态信息
 function getDomainStatus(expirationDateStr) {
-    if (!expirationDateStr) {
-        return { statusText: '信息缺失', statusColor: '#94a3b8', daysRemaining: 'N/A' };
+    const daysRemaining = calcDaysRemaining(expirationDateStr);
+    if (daysRemaining === null) {
+        const statusText = expirationDateStr ? '日期格式错误' : '信息缺失';
+        return { statusText, statusColor: '#94a3b8', daysRemaining: 'N/A' };
     }
-    
-    const now = new Date();
-    const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-    const expirationTime = Date.parse(expirationDateStr);
-    if (isNaN(expirationTime)) {
-        return { statusText: '日期格式错误', statusColor: '#94a3b8', daysRemaining: 'N/A' };
-    }
-    
-    const timeDiff = expirationTime - todayUTC;
-    const daysRemaining = Math.ceil(timeDiff / (1000 * 60 * 60 * 24));
     let statusText = '正常';
     let statusColor = '#10b981';
 
@@ -261,12 +286,12 @@ function importData() {
 }
 
 // 续费域名: PATCH /api/domains
-async function renewDomain(domain, duration, unit) {
+async function renewDomain(domain, duration, unit, notify) {
     try {
         const response = await fetch(DOMAINS_API, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ domain, duration, unit }),
+            body: JSON.stringify({ domain, duration, unit, notify }),
         });
 
         if (!response.ok) {
@@ -278,6 +303,50 @@ async function renewDomain(domain, duration, unit) {
     } catch (error) {
         console.error('续费失败:', error);
         throw error;
+    }
+}
+
+async function runAdminAction(button, path, payload = {}) {
+    const icon = button.querySelector('i');
+    const iconClass = icon.className;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    icon.className = 'fas fa-spinner fa-spin';
+    try {
+        const response = await fetch(path, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        if (response.redirected) throw new Error('登录已过期，请重新登录');
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || '操作失败');
+        if (path === '/api/notify/test') {
+            if (!result.ok) throw new Error(result.error);
+            showSuccess('测试通知已发送到 Telegram');
+            return;
+        }
+        const renewals = result.renewedDomains;
+        if (renewals.length) await fetchDomains();
+        const failedNotifications = renewals.filter(item => item.notifyError).length;
+        const lines = [];
+        if (path === '/api/whois/sync') {
+            lines.push(\`已查询 \${result.checked} 个域名，更新 \${result.updated} 个到期日\`);
+            for (const item of result.errors) lines.push(\`\${item.domain}：\${item.error}\`);
+        } else {
+            if (result.sent) lines.push(\`已发送 \${result.expiringDomains.length} 个域名的到期汇总\`);
+            else if (result.ok) lines.push('没有需要提醒的域名');
+            if (renewals.length) lines.push(\`WHOIS 已更新 \${renewals.length} 个到期日\`);
+            if (result.error) lines.push(result.error);
+        }
+        if (failedNotifications) lines.push(\`\${failedNotifications} 条续费通知未发送\`);
+        const hasError = result.error || result.errors?.length || failedNotifications;
+        if (hasError) showError(lines.join('\\n'));
+        else showSuccess(lines.join('\\n'));
+    } catch (error) {
+        showError(error.message);
+    } finally {
+        icon.className = iconClass;
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
     }
 }
 
@@ -428,6 +497,7 @@ async function submitDomainForm(e) {
         system: document.getElementById('system').value,
         systemURL: document.getElementById('systemURL').value,
         registerAccount: document.getElementById('registerAccount').value,
+        notifyEnabled: document.getElementById('notifyEnabled').checked,
         groups: document.getElementById('groups').value,
         renewalPeriod: document.getElementById('renewalPeriod').value ? parseInt(document.getElementById('renewalPeriod').value) : null,
         renewalUnit: document.getElementById('renewalUnit').value || null,
@@ -519,13 +589,12 @@ function renderSummary(domainsList) {
         else if (statusText === '已到期') expiredCount++;
     });
 
-    const usableCount = normalCount + expiringCount;
     summaryEl.innerHTML = \`
         <div class="summary-card \${currentStatusFilter === '全部' ? 'active' : ''}" style="--color: #4f46e5;" data-filter="全部">
             <h3><i class="fa fa-list-ol"></i> 全部</h3><p>\${total}</p>
         </div>
         <div class="summary-card \${currentStatusFilter === '正常' ? 'active' : ''}" style="--color: #10b981;" data-filter="正常">
-            <h3><i class="fa fa-check"></i> 正常</h3><p>\${usableCount}</p>
+            <h3><i class="fa fa-check"></i> 正常</h3><p>\${normalCount}</p>
         </div>
         <div class="summary-card \${currentStatusFilter === '将到期' ? 'active' : ''}" style="--color: #f59e0b;" data-filter="将到期">
             <h3><i class="fa fa-exclamation-triangle"></i> 将到期</h3><p>\${expiringCount}</p>
@@ -542,7 +611,7 @@ function renderSummary(domainsList) {
 function renderGroupTags(groupsStr) {
     if (!groupsStr) return '<span class="group-tag tag-ungrouped">未分组</span>';
     const tags = groupsStr.split(',').map(g => g.trim()).filter(Boolean)
-        .map(g => \`<span class="group-tag">\${g}</span>\`).join('');
+        .map(g => \`<span class="group-tag">\${escapeHtml(g)}</span>\`).join('');
     return \`<span class="group-tags-container">\${tags}</span>\`;
 }
 
@@ -560,68 +629,67 @@ function renderGroupTabs() {
 
     const groups = [...RESERVED_GROUPS, ...[...customGroups].sort((a, b) => a.localeCompare(b, 'zh'))];
     tabsEl.innerHTML = groups.map(g =>
-        \`<button class="tab-btn \${currentGroup === g ? 'active' : ''}" data-group="\${g}">\${g}</button>\`
+        \`<button class="tab-btn \${currentGroup === g ? 'active' : ''}" data-group="\${escapeHtml(g)}">\${escapeHtml(g)}</button>\`
     ).join('');
 }
 
 function createDomainCard(info) {
     const { statusText, statusColor, daysRemaining } = getDomainStatus(info.expirationDate);
-    const registrationDate = new Date(info.registrationDate);
-    const expirationDate = new Date(info.expirationDate);
-    const today = new Date();
-
     let progressPercentage = 0;
-    let totalDays = 0;
-    let daysElapsed = 0;
-    let remainingText = daysRemaining;
+    let remainingText = 'N/A';
     let elapsedText = 'N/A';
     let progressPercentText = 'N/A';
 
-    if (info.registrationDate && info.expirationDate) {
-        totalDays = (expirationDate - registrationDate) / (1000 * 60 * 60 * 24);
-        daysElapsed = (today - registrationDate) / (1000 * 60 * 60 * 24);
-        progressPercentage = Math.min(100, Math.max(0, (daysElapsed / totalDays) * 100));
-        progressPercentText = progressPercentage.toFixed(1) + '%';
-        const elapsedDays = Math.floor(daysElapsed);
-        elapsedText = elapsedDays > 0 ? elapsedDays + ' 天' : '0 天';
+    if (Number.isInteger(daysRemaining)) {
         remainingText = daysRemaining > 0 ? daysRemaining + ' 天' : '已到期';
-        if (daysRemaining <= 0) elapsedText = Math.floor(totalDays) + ' 天';
-    } else {
-        remainingText = 'N/A';
-        elapsedText = 'N/A';
-        progressPercentText = 'N/A';
+        if (daysRemaining === 0) remainingText = '今天到期';
+        const registrationOffset = calcDaysRemaining(info.registrationDate);
+        if (registrationOffset !== null && daysRemaining > registrationOffset) {
+            const totalDays = daysRemaining - registrationOffset;
+            const elapsed = Math.min(totalDays, Math.max(0, -registrationOffset));
+            progressPercentage = elapsed / totalDays * 100;
+            progressPercentText = progressPercentage.toFixed(1) + '%';
+            elapsedText = elapsed + ' 天';
+        }
     }
 
-    const displayDomain = info.domain;
-    const displayAccount = info.registerAccount || 'N/A';
-    const systemName = info.system || 'N/A';
-    const registrarHTML = info.systemURL
-        ? \`<a href="\${info.systemURL}" target="_blank" title="点击直达">\${systemName} <i class="fas fa-arrow-up-right-from-square registrar-link-icon"></i></a>\`
+    const displayDomain = escapeHtml(info.domain);
+    const displayAccount = escapeHtml(info.registerAccount || 'N/A');
+    const systemName = escapeHtml(info.system || 'N/A');
+    const systemURL = sanitizeUrl(info.systemURL);
+    const registrarHTML = systemURL
+        ? \`<a href="\${escapeHtml(systemURL)}" target="_blank" rel="noopener noreferrer" title="点击直达">\${systemName} <i class="fas fa-arrow-up-right-from-square registrar-link-icon"></i></a>\`
         : systemName;
+    const mutedIcon = info.notifyEnabled === false
+        ? '<i class="fas fa-bell-slash muted-icon" title="到期提醒已关闭" aria-label="到期提醒已关闭"></i>' : '';
+    const syncButton = isPrimaryDomain(info.domain)
+        ? \`<button class="card-action-icon whois-icon" data-domain="\${displayDomain}" title="同步 WHOIS" aria-label="同步 WHOIS"><i class="fas fa-cloud-arrow-down"></i></button>\` : '';
 
     const actionsHTML = \`
         <div class="card-actions">
             <label class="card-check-wrap" title="选择此卡片">
-                <input type="checkbox" class="card-checkbox" data-domain="\${info.domain}">
+                <input type="checkbox" class="card-checkbox" data-domain="\${displayDomain}">
             </label>
             <div class="card-action-icons">
-                <i class="fas fa-copy card-action-icon copy-icon" data-domain="\${info.domain}" title="克隆此卡片"></i>
-                <i class="fas fa-sync-alt card-action-icon renew-icon" data-domain="\${info.domain}" title="续期"></i>
-                <i class="fas fa-edit card-action-icon edit-icon" data-domain="\${info.domain}" title="编辑"></i>
-                <i class="fas fa-trash-alt card-action-icon delete-icon" data-domain="\${info.domain}" title="删除"></i>
+                \${syncButton}
+                <i class="fas fa-copy card-action-icon copy-icon" data-domain="\${displayDomain}" title="克隆此卡片"></i>
+                <i class="fas fa-sync-alt card-action-icon renew-icon" data-domain="\${displayDomain}" title="续费"></i>
+                <i class="fas fa-edit card-action-icon edit-icon" data-domain="\${displayDomain}" title="编辑"></i>
+                <i class="fas fa-trash-alt card-action-icon delete-icon" data-domain="\${displayDomain}" title="删除"></i>
             </div>
         </div>\`;
 
     return \`
         <div class="domain-card" style="--status-color: \${statusColor};">
             <div class="card-header">
-                <span class="card-domain" data-domain="\${info.domain}" title="点击复制域名">\${displayDomain}</span>
+                <span class="card-domain" data-domain="\${displayDomain}" title="点击复制域名">\${displayDomain}</span>
+                \${mutedIcon}
                 <span class="card-status"><span class="status-dot"></span>\${statusText}</span>
             </div>
 
             <div class="card-remain">
                 <span class="card-remain-value">\${remainingText}</span>
-                <span class="card-remain-label">剩余</span>
+                \${daysRemaining > 0 ? '<span class="card-remain-label">剩余</span>' : ''}
             </div>
 
             <div class="card-info">
@@ -635,11 +703,11 @@ function createDomainCard(info) {
                 </div>
                 <div class="info-row">
                     <span class="info-label"><i class="fa fa-calendar-plus"></i> 注册</span>
-                    <span class="info-value">\${info.registrationDate || 'N/A'}</span>
+                    <span class="info-value">\${escapeHtml(info.registrationDate || 'N/A')}</span>
                 </div>
                 <div class="info-row">
                     <span class="info-label"><i class="fa fa-calendar-xmark"></i> 到期</span>
-                    <span class="info-value info-value-strong">\${info.expirationDate || 'N/A'}</span>
+                    <span class="info-value info-value-strong">\${escapeHtml(info.expirationDate || 'N/A')}</span>
                 </div>
             </div>
 
@@ -662,16 +730,16 @@ function createDomainCard(info) {
 function createCompactRow(info) {
     const { statusText, statusColor, daysRemaining } = getDomainStatus(info.expirationDate);
     let remainingText = 'N/A';
-    if (info.expirationDate) {
+    if (Number.isInteger(daysRemaining)) {
         remainingText = daysRemaining > 0 ? \`\${daysRemaining} 天\` : '已到期';
     }
 
     return \`
         <div class="compact-row" style="--status-color: \${statusColor};">
-            <span class="compact-domain" data-domain="\${info.domain}" title="点击复制域名">\${info.domain}</span>
+            <span class="compact-domain" data-domain="\${escapeHtml(info.domain)}" title="点击复制域名">\${escapeHtml(info.domain)}</span>
             <span class="compact-status"><span class="status-dot"></span>\${statusText}</span>
             <span class="compact-remain">\${remainingText}</span>
-            <span class="compact-date">\${info.expirationDate || 'N/A'}</span>
+            <span class="compact-date">\${escapeHtml(info.expirationDate || 'N/A')}</span>
         </div>\`;
 }
 
@@ -733,6 +801,10 @@ function renderDomainCards() {
             navigator.clipboard.writeText(e.target.dataset.domain);
             showAlert(\`已复制域名: \${e.target.dataset.domain}\`);
         });
+    });
+
+    listEl.querySelectorAll('.whois-icon').forEach(button => {
+        button.addEventListener('click', () => runAdminAction(button, '/api/whois/sync', { domain: button.dataset.domain }));
     });
 
     listEl.querySelectorAll('.edit-icon').forEach(el => {
@@ -817,6 +889,7 @@ function openDomainForm(domainInfo = null) {
     const renewalUnitEl = document.getElementById('renewalUnit');
     const expirationDateEl = document.getElementById('expirationDate');
     form.reset();
+    document.getElementById('notifyEnabled').checked = domainInfo?.notifyEnabled !== false;
 
     if (warningEl) { warningEl.style.display = 'none'; }
     
@@ -860,6 +933,7 @@ function openDomainFormWithCopy(domainInfo) {
 
     // 克隆信息，但域名留空（新建模式）
     title.textContent = '克隆域名';
+    document.getElementById('notifyEnabled').checked = domainInfo.notifyEnabled !== false;
     document.getElementById('editOriginalDomain').value = '';
     document.getElementById('domain').value = '';
     document.getElementById('domain').disabled = false;
@@ -986,7 +1060,7 @@ function addGroupTag(name, fromUser = false) {
     const tag = document.createElement('span');
     tag.className = 'group-tag';
     tag.dataset.group = name;
-    tag.innerHTML = \`\${name}<span class="group-tag-remove" data-group="\${name}">&times;</span>\`;
+    tag.innerHTML = \`\${escapeHtml(name)}<span class="group-tag-remove" data-group="\${escapeHtml(name)}">&times;</span>\`;
     tagList.appendChild(tag);
 
     tag.querySelector('.group-tag-remove').addEventListener('click', () => removeGroupTag(name));
@@ -996,9 +1070,10 @@ function addGroupTag(name, fromUser = false) {
 
 // 删除一个分组标签
 function removeGroupTag(name) {
-    const tag = document.querySelector(\`#groupsTagList .group-tag[data-group="\${name}"]\`);
-    if (tag) tag.remove();
     const tagList = document.getElementById('groupsTagList');
+    for (const tag of tagList.querySelectorAll('.group-tag')) {
+        if (tag.dataset.group === name) tag.remove();
+    }
     if (!tagList.querySelector('.group-tag')) tagList.classList.remove('has-tags');
     updateGroupsHiddenInput();
 }
@@ -1029,7 +1104,7 @@ function showGroupsDropdown(filter) {
     }
 
     dropdown.innerHTML = filtered.map(g =>
-        \`<div class="autocomplete-dropdown-item" data-group="\${g}">\${g}</div>\`
+        \`<div class="autocomplete-dropdown-item" data-group="\${escapeHtml(g)}">\${escapeHtml(g)}</div>\`
     ).join('');
     dropdown.style.display = 'block';
 }
@@ -1084,7 +1159,7 @@ function showAutocompleteDropdown(inputId, dropdownId, dataFn) {
     }
 
     dropdown.innerHTML = filtered.map(item =>
-        \`<div class="autocomplete-dropdown-item" data-value="\${item}">\${item}</div>\`
+        \`<div class="autocomplete-dropdown-item" data-value="\${escapeHtml(item)}">\${escapeHtml(item)}</div>\`
     ).join('');
     dropdown.style.display = 'block';
 }
@@ -1107,6 +1182,7 @@ function openRenewModal(domainInfo) {
     // 默认值：续费1年
     document.getElementById('renewDuration').value = 1;
     document.getElementById('renewUnitSelect').value = 'year';
+    document.getElementById('renewNotify').checked = true;
 
     // 存储当前操作的域名数据
     overlay.dataset.domain = domainInfo.domain;
@@ -1124,27 +1200,34 @@ function closeRenewModal() {
 async function submitRenew() {
     const overlay = document.getElementById('renewOverlay');
     const domain = overlay.dataset.domain;
-    const duration = parseInt(document.getElementById('renewDuration').value);
+    const duration = Number(document.getElementById('renewDuration').value);
+    const notify = document.getElementById('renewNotify').checked;
     const unit = document.getElementById('renewUnitSelect').value;
 
     if (!domain) return;
 
-    if (!duration || duration < 1) {
-        showAlert('请输入有效的续费时长');
+    if (!Number.isInteger(duration) || duration < 1 || duration > 100) {
+        showAlert('续费时长必须为 1 至 100 的整数');
         return;
     }
 
+    const button = document.getElementById('renewConfirmBtn');
+    button.disabled = true;
     try {
-        const result = await renewDomain(domain, duration, unit);
+        const result = await renewDomain(domain, duration, unit, notify);
         closeRenewModal();
 
         const unitLabel = unit === 'year' ? '年' : '月';
-        showSuccess(\`\${domain} 已续费\${duration}\${unitLabel}\\n到期时间：\${result.newExpirationDate}\`);
+        const message = \`\${domain} 已续费\${duration}\${unitLabel}\\n到期时间：\${result.newExpirationDate}\`;
+        if (result.notifyError) showAlert(\`\${message}\\n通知未发送：\${result.notifyError}\`);
+        else showSuccess(message + (result.notified ? '\\nTG 通知已发送' : ''));
 
         lastOperatedDomain = domain;
         await fetchDomains();
     } catch (error) {
         showError('续费失败: ' + error.message);
+    } finally {
+        button.disabled = false;
     }
 }
 
@@ -1191,11 +1274,7 @@ function applyFiltersAndSearch() {
     currentFilteredDomains = domainsForSummary.filter(domain => {
         const { statusText } = getDomainStatus(domain.expirationDate);
         if (currentStatusFilter === '' || currentStatusFilter === '全部') { return true; }
-        if (currentStatusFilter === '正常') {
-            return (statusText === '正常' || statusText === '将到期');
-        } else {
-            return (statusText === currentStatusFilter);
-        }
+        return statusText === currentStatusFilter;
     });
 
     renderDomainCards();
@@ -1284,6 +1363,15 @@ window.addEventListener('load', async () => {
     document.getElementById('addDomainBtn').addEventListener('click', () => openDomainForm());
     document.getElementById('exportDataBtn').addEventListener('click', exportData);
     document.getElementById('importDataBtn').addEventListener('click', importData);
+    document.getElementById('testNotifyBtn').addEventListener('click', event => {
+        runAdminAction(event.currentTarget, '/api/notify/test', { type: 'expiry' });
+    });
+    document.getElementById('checkNowBtn').addEventListener('click', event => {
+        runAdminAction(event.currentTarget, '/api/notify/check');
+    });
+    document.getElementById('syncWhoisBtn').addEventListener('click', event => {
+        runAdminAction(event.currentTarget, '/api/whois/sync', { scope: 'expiring' });
+    });
 
     // 全选按钮：勾选/取消当前页面所有可见卡片
     document.getElementById('selectAllBtn').addEventListener('click', () => {

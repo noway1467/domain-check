@@ -11,6 +11,7 @@ function openDomainForm(domainInfo = null) {
     const renewalUnitEl = document.getElementById('renewalUnit');
     const expirationDateEl = document.getElementById('expirationDate');
     form.reset();
+    document.getElementById('notifyEnabled').checked = domainInfo?.notifyEnabled !== false;
 
     if (warningEl) { warningEl.style.display = 'none'; }
     
@@ -54,6 +55,7 @@ function openDomainFormWithCopy(domainInfo) {
 
     // 克隆信息，但域名留空（新建模式）
     title.textContent = '克隆域名';
+    document.getElementById('notifyEnabled').checked = domainInfo.notifyEnabled !== false;
     document.getElementById('editOriginalDomain').value = '';
     document.getElementById('domain').value = '';
     document.getElementById('domain').disabled = false;
@@ -180,7 +182,7 @@ function addGroupTag(name, fromUser = false) {
     const tag = document.createElement('span');
     tag.className = 'group-tag';
     tag.dataset.group = name;
-    tag.innerHTML = `${name}<span class="group-tag-remove" data-group="${name}">&times;</span>`;
+    tag.innerHTML = `${escapeHtml(name)}<span class="group-tag-remove" data-group="${escapeHtml(name)}">&times;</span>`;
     tagList.appendChild(tag);
 
     tag.querySelector('.group-tag-remove').addEventListener('click', () => removeGroupTag(name));
@@ -190,9 +192,10 @@ function addGroupTag(name, fromUser = false) {
 
 // 删除一个分组标签
 function removeGroupTag(name) {
-    const tag = document.querySelector(`#groupsTagList .group-tag[data-group="${name}"]`);
-    if (tag) tag.remove();
     const tagList = document.getElementById('groupsTagList');
+    for (const tag of tagList.querySelectorAll('.group-tag')) {
+        if (tag.dataset.group === name) tag.remove();
+    }
     if (!tagList.querySelector('.group-tag')) tagList.classList.remove('has-tags');
     updateGroupsHiddenInput();
 }
@@ -223,7 +226,7 @@ function showGroupsDropdown(filter) {
     }
 
     dropdown.innerHTML = filtered.map(g =>
-        `<div class="autocomplete-dropdown-item" data-group="${g}">${g}</div>`
+        `<div class="autocomplete-dropdown-item" data-group="${escapeHtml(g)}">${escapeHtml(g)}</div>`
     ).join('');
     dropdown.style.display = 'block';
 }
@@ -278,7 +281,7 @@ function showAutocompleteDropdown(inputId, dropdownId, dataFn) {
     }
 
     dropdown.innerHTML = filtered.map(item =>
-        `<div class="autocomplete-dropdown-item" data-value="${item}">${item}</div>`
+        `<div class="autocomplete-dropdown-item" data-value="${escapeHtml(item)}">${escapeHtml(item)}</div>`
     ).join('');
     dropdown.style.display = 'block';
 }

@@ -1,6 +1,8 @@
 // src/api/whois.js
 
-import { isPrimaryDomain } from '../utils.js';
+import { calcDaysRemaining, getConfig, isPrimaryDomain, normalizeDateYMD } from '../utils.js';
+import { getDomain, getDomainsFromKV, saveDomain } from '../domain-store.js';
+import { sendRenewalNotification } from '../notify.js';
 
 // ====== 主源：ip.sb WHOIS 服务 ======
 
@@ -24,13 +26,13 @@ async function fetchWhoisData(domain) {
     }
 }
 
-function extractWhoisData(html) {
+export function extractWhoisData(html) {
     const domainNameMatch = html.match(/Domain Name:\s*([^\n]+)/i);
     const domainName = domainNameMatch ? domainNameMatch[1].trim().toLowerCase() : null;
     const creationDateMatch = html.match(/Creation Date:\s*([^\n]+)/i)?.[1]?.trim() || null;
     const updatedDateMatch = html.match(/Updated Date:\s*([^\n]+)/i)?.[1]?.trim() || null;
     const expiryDateMatch = html.match(/Registry Expiry Date:\s*([^\n]+)/i)?.[1]?.trim() || null;
-    const registrarMatch = html.match(/Registrar:\s*([^\s,，]+)/i)?.[1]?.trim() || null;
+    const registrarMatch = html.match(/Registrar:\s*([^\r\n]+)/i)?.[1]?.trim() || null;
     const registrarUrlMatch = html.match(/Registrar URL:\s*([^\n]+)/i)?.[1]?.trim() || null;
     const nameServers = html.match(/Name Server:\s*([^\n]+)/gi) || [];
     const formattedNameServers = [...new Set(nameServers.map(ns =>
@@ -39,9 +41,9 @@ function extractWhoisData(html) {
 
     return {
         domain: domainName,
-        creationDate: creationDateMatch,
-        updatedDate: updatedDateMatch,
-        expiryDate: expiryDateMatch,
+        creationDate: normalizeDateYMD(creationDateMatch),
+        updatedDate: normalizeDateYMD(updatedDateMatch),
+        expiryDate: normalizeDateYMD(expiryDateMatch),
         registrar: registrarMatch,
         registrarUrl: registrarUrlMatch,
         nameServers: formattedNameServers,
@@ -70,11 +72,11 @@ async function fetchRDAPData(domain) {
     }
 }
 
-function extractRDAPData(json, domain) {
+export function extractRDAPData(json, domain) {
     const events = json.events || [];
     const findEvent = (action) => {
         const event = events.find(e => e.eventAction === action);
-        return event ? event.eventDate : null;
+        return normalizeDateYMD(event?.eventDate);
     };
 
     // RDAP 实际返回的 entities 中 vcardArray 可能是非标准字符串
@@ -156,6 +158,59 @@ export async function fetchDomainFromAPI(env, domain) {
     return null;
 }
 
+async function syncOneDomain(env, domain, notifyOnRenewed) {
+    const info = await fetchDomainFromAPI(env, domain);
+    if (!info) throw new Error('WHOIS 和 RDAP 均未返回有效到期日');
+    // 查询可能耗时数秒，写入前重新读取，避免覆盖查询期间的编辑或续费。
+    const record = await getDomain(env, domain);
+    if (!record) throw new Error('域名已被删除或改名');
+    const oldExpirationDate = normalizeDateYMD(record.expirationDate);
+    if (!oldExpirationDate) throw new Error('原到期日期无效');
+    if (info.expiryDate <= oldExpirationDate) return null;
+    record.expirationDate = info.expiryDate;
+    record.registrationDate ||= info.creationDate;
+    record.system ||= info.registrar;
+    await saveDomain(env, record);
+    const renewal = { domain, oldExpirationDate, newExpirationDate: info.expiryDate, system: record.system };
+    const notification = notifyOnRenewed ? await sendRenewalNotification(env, { ...renewal, source: 'whois_auto' }) : null;
+    return { ...renewal, notified: notification?.ok ?? false, notifyError: notification?.error ?? null };
+}
+
+export async function syncDomainsWhois(env, {
+    domain, scope = 'expiring', maxCount = 10, notifyOnRenewed = true, now = new Date(), records,
+} = {}) {
+    const config = getConfig(env);
+    const domains = records ?? (domain ? [await getDomain(env, domain)] : await getDomainsFromKV(env));
+    const candidates = domains.filter(item => {
+        if (!item || !isPrimaryDomain(item.domain)) return false;
+        if (domain || scope === 'all') return true;
+        const days = calcDaysRemaining(item.expirationDate, now);
+        return days !== null && days >= -config.expiredNotifyDays && days <= config.days;
+    }).slice(0, Math.min(maxCount, 10));
+    const renewedDomains = [];
+    const errors = [];
+    if (domain && !candidates.length) errors.push({ domain, error: '未找到可同步的一级域名' });
+    for (const item of candidates) {
+        try {
+            const renewal = await syncOneDomain(env, item.domain, notifyOnRenewed);
+            if (renewal) renewedDomains.push(renewal);
+        } catch (error) {
+            console.warn(`WHOIS 同步失败 (${item.domain})：${error.message}`);
+            errors.push({ domain: item.domain, error: error.message });
+        }
+    }
+    return { success: !errors.length, checked: candidates.length, updated: renewedDomains.length, renewedDomains, errors };
+}
+
+export async function handleSyncRequest({ env, body }) {
+    const { domain, scope = 'expiring', maxCount = 10, notifyOnRenewed = true } = body;
+    if ((domain !== undefined && (typeof domain !== 'string' || !isPrimaryDomain(domain))) ||
+        !['expiring', 'all'].includes(scope) || !Number.isInteger(maxCount) || maxCount < 1 || typeof notifyOnRenewed !== 'boolean') {
+        return Response.json({ error: '请指定一级域名或有效的同步范围、数量和通知选项' }, { status: 400 });
+    }
+    return Response.json(await syncDomainsWhois(env, { domain, scope, maxCount, notifyOnRenewed }));
+}
+
 // WHOIS API 路由处理函数 /api/whois/<domain>
 export async function onRequest(context, domain) {
     const { request, env } = context;
@@ -186,7 +241,7 @@ export async function onRequest(context, domain) {
             return new Response(JSON.stringify({ success: true, data: whoisData }), {
                 headers: {
                     'Content-Type': 'application/json',
-                    'Cache-Control': 'public, max-age=86400'
+                    'Cache-Control': 'private, max-age=86400'
                 }
             });
         } else {

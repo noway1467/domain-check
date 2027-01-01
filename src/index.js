@@ -9,9 +9,33 @@
 import { getConfig } from './utils.js';
 import { HTML_TEMPLATE } from '../frontend/index.js';
 import { onRequest as domainsApi } from './api/domains.js';
-import { onRequest as whoisApi } from './api/whois.js';
+import { handleSyncRequest, onRequest as whoisApi } from './api/whois.js';
+import { handleNotifyCheck, handleNotifyTest } from './api/notify.js';
+import { handleTelegramWebhook, handleWebhookSetup } from './api/telegram.js';
 import { checkDomainsScheduled } from './cron.js';
-import { authenticate, handleLogin } from './auth.js';
+import { authenticate, authCookie, handleLogin } from './auth.js';
+
+const postRoutes = new Map([
+    ['/api/notify/test', handleNotifyTest],
+    ['/api/notify/check', handleNotifyCheck],
+    ['/api/whois/sync', handleSyncRequest],
+    ['/api/telegram/webhook-setup', handleWebhookSetup],
+]);
+
+async function handleAdminPost(handler, context) {
+    const { request } = context;
+    if (request.method !== 'POST') return new Response('Method Not Allowed', { status: 405 });
+    const body = request.body ? await request.json().catch(() => null) : {};
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return Response.json({ error: '请提供 JSON 对象' }, { status: 400 });
+    }
+    try {
+        return await handler({ ...context, body });
+    } catch (error) {
+        console.error('管理操作失败', error.message);
+        return Response.json({ error: '操作失败，请检查 Worker 日志' }, { status: 500 });
+    }
+}
 
 export default {
     async fetch(request, env, ctx) {
@@ -19,7 +43,7 @@ export default {
         const pathname = url.pathname;
         const config = getConfig(env);
         
-        // ----- 公开端点（仅登录页和退出登录） -----
+        if (pathname === '/telegram/webhook') return handleTelegramWebhook(request, env);
 
         // 登录页
         if (pathname === '/login') {
@@ -30,17 +54,8 @@ export default {
         if (pathname === '/logout') {
             const headers = new Headers();
             headers.set('Location', '/login');
-            headers.set('Set-Cookie', 'auth=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Path=/; Secure; SameSite=Lax');
+            headers.set('Set-Cookie', authCookie(request, ''));
             return new Response(null, { status: 302, headers });
-        }
-
-        // WHOIS 查询仅供已登录的管理页面使用
-        if (pathname.startsWith('/api/whois/')) {
-            const authResponse = await authenticate(request, env);
-            if (authResponse) return authResponse;
-            const context = { request, env, ctx, next: () => {} };
-            const domain = pathname.replace('/api/whois/', '');
-            return whoisApi(context, domain);
         }
 
         // ----- API 路由（全部需鉴权） -----
@@ -49,6 +64,8 @@ export default {
             if (authResponse) return authResponse;
             const context = { request, env, ctx, next: () => {} };
             if (pathname === '/api/domains') return domainsApi(context);
+            if (postRoutes.has(pathname)) return handleAdminPost(postRoutes.get(pathname), context);
+            if (pathname.startsWith('/api/whois/')) return whoisApi(context, pathname.slice('/api/whois/'.length));
             return new Response('API Not Found', { status: 404 });
         }
 
@@ -61,6 +78,11 @@ export default {
             if (authResponse) return authResponse;
             return new Response(HTML_TEMPLATE(
                 config.siteName, config.siteIcon, config.bgimgURL,
+                {
+                    days: config.days,
+                    tgConfigured: Boolean(config.tgid && config.tgtoken),
+                    webhookConfigured: Boolean(config.tgWebhookSecret),
+                },
             ), {
                 headers: { 
                     'Content-Type': 'text/html;charset=UTF-8',

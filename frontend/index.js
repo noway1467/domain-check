@@ -1,5 +1,6 @@
 import { HTML_CSS } from './style.js';
 import { HTML_JS } from './script.js';
+import { escapeCssUrl, escapeHTML } from '../src/utils.js';
 
 // 导出背景样式函数
 export function generateBgStyle(bgimgURL) {
@@ -7,7 +8,7 @@ export function generateBgStyle(bgimgURL) {
     return `
     body { 
         background-color: #e9eceb;
-        background-image: url('${bgimgURL}'); 
+        background-image: url('${escapeCssUrl(bgimgURL)}');
         background-size: cover; 
         background-attachment: fixed; 
         background-position: center;
@@ -32,7 +33,7 @@ export function generateFooter() {
 function generateAdminHeader(siteName) {
     return `
     <div class="header">
-        <h1 id="siteTitle"><i class="fas fa-clock"></i> ${siteName}</h1>
+        <h1 id="siteTitle"><i class="fas fa-clock"></i> ${escapeHTML(siteName)}</h1>
         <div class="action-buttons">
             <button id="addDomainBtn" class="action-btn add-btn"><i class="fas fa-plus"></i> 添加</button>
             <div class="btn-group">
@@ -42,6 +43,11 @@ function generateAdminHeader(siteName) {
             <div class="btn-group">
                 <button id="exportDataBtn" class="action-btn ghost-btn export-btn"><i class="fas fa-download"></i> 导出</button>
                 <button id="importDataBtn" class="action-btn ghost-btn import-btn"><i class="fas fa-upload"></i> 导入</button>
+            </div>
+            <div class="btn-group notify-actions" role="group" aria-label="通知与同步">
+                <button id="testNotifyBtn" class="action-btn ghost-btn"><i class="fas fa-paper-plane"></i> 测试通知</button>
+                <button id="checkNowBtn" class="action-btn ghost-btn"><i class="fas fa-bell"></i> 立即检查</button>
+                <button id="syncWhoisBtn" class="action-btn ghost-btn" title="同步最多 10 个临期或近期过期的一级域名"><i class="fas fa-cloud-arrow-down"></i> 同步 WHOIS</button>
             </div>
             <input type="file" id="importFileInput" accept=".json" style="display: none;">
             <button id="logoutBtn" class="action-btn icon-only logout-btn" title="退出登录" aria-label="退出登录"><i class="fas fa-sign-out-alt"></i></button>
@@ -110,13 +116,15 @@ function generateFormModal() {
                     <input type="hidden" id="groups" value="">
                 </div>
 
+                <label class="notify-option"><input type="checkbox" id="notifyEnabled" checked> 开启到期提醒</label>
                 <button type="submit"><i class="fa fa-save"></i> 保存</button>
             </form>
         </div>
     </div>`;
 }
 
-export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL) {
+export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL, clientConfig = {}) {
+    const configJSON = JSON.stringify(clientConfig).replace(/</g, '\\u003c');
     const bgimgStyle = generateBgStyle(bgimgURL);
     const footerHTML = generateFooter();
     const headerHTML = generateAdminHeader(siteName);
@@ -128,8 +136,8 @@ export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${siteName}</title>
-    <link id="faviconLink" rel="icon" href="${siteIcon}" type="image/png">
+    <title>${escapeHTML(siteName)}</title>
+    <link id="faviconLink" rel="icon" href="${escapeHTML(siteIcon)}" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
     <style>
         ${bgimgStyle} 
@@ -146,19 +154,20 @@ export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL) {
         <div class="toast-card">
             <div class="toast-icon"><i class="fas fa-sync-alt" style="color:#4f46e5;"></i></div>
             <div class="renew-line">
-                <span id="renewDomainName">test1cn.com</span>
+                <span id="renewDomainName"></span>
                 <span>&nbsp;续费时长</span>
             </div>
             <div class="renew-line">
-                <input type="number" id="renewDuration" min="1" value="1">
+                <input type="number" id="renewDuration" min="1" max="100" value="1" aria-label="续费时长">
                 <select id="renewUnitSelect">
                     <option value="year">年</option>
                     <option value="month">月</option>
                 </select>
             </div>
+            <label class="notify-option"><input type="checkbox" id="renewNotify" checked> 续费后发送 TG 通知</label>
             <div class="toast-actions">
                 <button class="toast-btn toast-btn-cancel" id="renewCancelBtn">取消</button>
-                <button class="toast-btn toast-btn-primary" id="renewConfirmBtn">确定</button>
+                <button class="toast-btn toast-btn-primary" id="renewConfirmBtn">确认续费</button>
             </div>
         </div>
     </div>
@@ -201,6 +210,7 @@ export function HTML_TEMPLATE(siteName, siteIcon, bgimgURL) {
     <div id="pagination" class="pagination"></div>
     <div id="footer">${footerHTML}</div>
 
+    <script>window.__APP_CONFIG__ = ${configJSON};</script>
     <script>${HTML_JS}</script>
 </body>
 </html>

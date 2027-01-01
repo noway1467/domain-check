@@ -80,12 +80,12 @@ function importData() {
 }
 
 // 续费域名: PATCH /api/domains
-async function renewDomain(domain, duration, unit) {
+async function renewDomain(domain, duration, unit, notify) {
     try {
         const response = await fetch(DOMAINS_API, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ domain, duration, unit }),
+            body: JSON.stringify({ domain, duration, unit, notify }),
         });
 
         if (!response.ok) {
@@ -97,6 +97,50 @@ async function renewDomain(domain, duration, unit) {
     } catch (error) {
         console.error('续费失败:', error);
         throw error;
+    }
+}
+
+async function runAdminAction(button, path, payload = {}) {
+    const icon = button.querySelector('i');
+    const iconClass = icon.className;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    icon.className = 'fas fa-spinner fa-spin';
+    try {
+        const response = await fetch(path, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        if (response.redirected) throw new Error('登录已过期，请重新登录');
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || '操作失败');
+        if (path === '/api/notify/test') {
+            if (!result.ok) throw new Error(result.error);
+            showSuccess('测试通知已发送到 Telegram');
+            return;
+        }
+        const renewals = result.renewedDomains;
+        if (renewals.length) await fetchDomains();
+        const failedNotifications = renewals.filter(item => item.notifyError).length;
+        const lines = [];
+        if (path === '/api/whois/sync') {
+            lines.push(`已查询 ${result.checked} 个域名，更新 ${result.updated} 个到期日`);
+            for (const item of result.errors) lines.push(`${item.domain}：${item.error}`);
+        } else {
+            if (result.sent) lines.push(`已发送 ${result.expiringDomains.length} 个域名的到期汇总`);
+            else if (result.ok) lines.push('没有需要提醒的域名');
+            if (renewals.length) lines.push(`WHOIS 已更新 ${renewals.length} 个到期日`);
+            if (result.error) lines.push(result.error);
+        }
+        if (failedNotifications) lines.push(`${failedNotifications} 条续费通知未发送`);
+        const hasError = result.error || result.errors?.length || failedNotifications;
+        if (hasError) showError(lines.join('\n'));
+        else showSuccess(lines.join('\n'));
+    } catch (error) {
+        showError(error.message);
+    } finally {
+        icon.className = iconClass;
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
     }
 }
 
@@ -247,6 +291,7 @@ async function submitDomainForm(e) {
         system: document.getElementById('system').value,
         systemURL: document.getElementById('systemURL').value,
         registerAccount: document.getElementById('registerAccount').value,
+        notifyEnabled: document.getElementById('notifyEnabled').checked,
         groups: document.getElementById('groups').value,
         renewalPeriod: document.getElementById('renewalPeriod').value ? parseInt(document.getElementById('renewalPeriod').value) : null,
         renewalUnit: document.getElementById('renewalUnit').value || null,

@@ -1,66 +1,58 @@
-// src/cron.js
+import { calcDaysRemaining, getBeijingTodayYMD, getConfig, sendtgLongMessage } from './utils.js';
+import { getDomainsFromKV } from './domain-store.js';
+import { syncDomainsWhois } from './api/whois.js';
+import { buildExpiringInlineKeyboard, buildExpiringSummaryMessage } from './notify.js';
 
-import { getConfig, sendtgMessage, escapeHTML } from './utils.js';
-import { getDomainsFromKV } from './api/domains.js';
+export { getDomainsFromKV as getDomainsList };
 
-// 封装获取域名列表的函数
-export async function getDomainsList(env) {
-    try {
-        return await getDomainsFromKV(env);
-    } catch (e) {
-        console.error('从 KV 获取域名列表失败:', e.message);
-        return [];
-    }
-}
-
-// 检查将到期的域名
-export async function checkDomainsScheduled(env) {
+export async function checkDomainsScheduled(env, { force = false, syncWhois = true, now = new Date() } = {}) {
     const config = getConfig(env);
-    const allDomains = await getDomainsList(env);
-    const expiringDomains = []; // 收集即将到期的域名
-
-    if (allDomains.length === 0) {
-        console.log("KV中没有域名数据，跳过定时检查");
-        return expiringDomains;
-    }
-
-    const now = new Date();
-    const todayUTC = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-
-    for (const domainInfo of allDomains) {
-        const maxDaysForAlert = config.days; // 使用配置中的 DAYS (默认为 30) 来判断
-        const expirationUTC = Date.parse(domainInfo.expirationDate);
-        if (isNaN(expirationUTC)) {
-            console.warn(`跳过无效日期 (${domainInfo.domain}): ${domainInfo.expirationDate}`);
-            continue; 
+    const todayYMD = getBeijingTodayYMD(now);
+    const result = {
+        ok: true, sent: false, error: null, todayYMD, expiringDomains: [], renewedDomains: [], skippedCount: 0,
+    };
+    try {
+        const allDomains = await getDomainsFromKV(env);
+        const enabled = allDomains.filter(record => record.notifyEnabled !== false);
+        if (syncWhois) {
+            const sync = await syncDomainsWhois(env, { records: enabled, now, maxCount: 5 });
+            result.renewedDomains = sync.renewedDomains;
         }
-        const timeDiff = expirationUTC - todayUTC;
-        const daysRemaining = Math.ceil(timeDiff / (1000 * 60 * 60 * 24));
-        
-        // 只对即将到期 (1 < 剩余天数 <= maxDaysForAlert) 的域名发送通知
-        if (daysRemaining > 0 && daysRemaining <= maxDaysForAlert) {
-            // 消息里不带注册账号等隐私信息：TG 消息会留在聊天记录、可能被转发或出现在通知栏预览
-            const message = `
-<b>🚨 域名到期提醒 🚨</b>
-====================
-🌐 域名: <code>${escapeHTML(domainInfo.domain)}</code>
-♻️ 将在 <b>${daysRemaining}天</b> 后过期！
-📅 过期日期: ${escapeHTML(domainInfo.expirationDate)}
-🔗 注册商: ${escapeHTML(domainInfo.system || '未填写')}
---------------------------`;
-
-            await sendtgMessage(message, config.tgid, config.tgtoken);
-            console.log(`已发送 ${domainInfo.domain} 的到期通知.`);
-            expiringDomains.push({
-                domain: domainInfo.domain,
-                expirationDate: domainInfo.expirationDate,
-                daysRemaining: daysRemaining,
-                system: domainInfo.system,
-                systemURL: domainInfo.systemURL,
-                registerAccount: domainInfo.registerAccount || 'N/A',
-                groups: domainInfo.groups || 'N/A'
-            });
+        const renewals = new Map(result.renewedDomains.map(item => [item.domain, item]));
+        const key = `notify_log:${todayYMD}`;
+        const log = await env.DOMAIN_KV.get(key, { type: 'json' }) ?? {};
+        for (const record of enabled) {
+            const domain = record.domain;
+            const renewal = renewals.get(domain);
+            const expirationDate = renewal?.newExpirationDate ?? record.expirationDate;
+            const daysRemaining = calcDaysRemaining(expirationDate, now);
+            if (daysRemaining === null || daysRemaining > config.days) continue;
+            if (!force) {
+                if (daysRemaining < -config.expiredNotifyDays || log[domain] === daysRemaining) continue;
+                if (config.notifyMode === 'schedule' && !config.notifySchedule.includes(daysRemaining)) continue;
+            }
+            result.expiringDomains.push({ domain, expirationDate, daysRemaining, system: renewal?.system ?? record.system });
         }
+        result.skippedCount = allDomains.length - result.expiringDomains.length;
+        if (!result.expiringDomains.length) return result;
+
+        const items = result.expiringDomains;
+        const message = buildExpiringSummaryMessage(items, { todayYMD, isManual: force });
+        const delivery = await sendtgLongMessage(message, config.tgid, config.tgtoken, {
+            reply_markup: config.tgWebhookSecret ? buildExpiringInlineKeyboard(items) : undefined,
+        });
+        if (!delivery.ok) {
+            console.error('到期汇总发送失败', delivery.error);
+            return { ...result, ok: false, error: delivery.error };
+        }
+        result.sent = true;
+        for (const item of items) log[item.domain] = item.daysRemaining;
+        await env.DOMAIN_KV.put(key, JSON.stringify(log), { expirationTtl: 48 * 3600 });
+        console.log(`已发送 ${items.length} 个域名的到期汇总`);
+    } catch (error) {
+        result.ok = false;
+        result.error = result.sent ? '汇总已发送，但写入提醒记录失败' : '读取或检查域名失败';
+        console.error(result.error, error.message);
     }
-    return expiringDomains;
+    return result;
 }
